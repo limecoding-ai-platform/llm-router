@@ -1,13 +1,15 @@
 # ADR-0002: MASTER 단독 초기 설정과 전체 기능 권한
 
-- 상태: 승인
+- 상태: 대체됨
 - 영역: 공통
 - 작성일: 2026-11-14
 - 결정일: 2026-11-14
 - 관련 이슈·PR: [#21 최초 계정 구성 및 관리자 로그인](https://github.com/limecoding-ai-platform/llm-router/issues/21)
 - 승인 근거: 2026-11-14 작업 대화에서 사용자가 MASTER만 최초 생성한 뒤 MASTER로 인증하여 ADMIN을 생성하는 흐름에 동의했다. 이후 MASTER 사용 자제는 권고이며 기능 제한이 아니고, MASTER는 모든 권한을 가지며 최초 설정에서 한 번만 생성한다고 명시했다. 대화의 별도 공개 링크는 없다.
 - 대체하는 ADR: [ADR-0001](0001-account-role-and-master-auth.md)의 초기 두 계정 동시 구성, 설치 완료 후 개인 관리자 로그인 흐름, MASTER 인증·관리자 생성을 후속 작업으로 미룬 범위. 나머지 원칙의 적용 관계는 아래에 명시한다.
-- 이 ADR을 대체한 ADR: 없음
+- 이 ADR을 대체한 ADR: [ADR-0003: 초기 설정 코드 없이 MASTER 초기화](0003-master-initialization-without-setup-code.md). 초기 설정 코드 필수 적용 부분을 대체하며 나머지 결정은 유지한다.
+
+> 2026-11-14: 초기 설정 코드 필수 요구는 [ADR-0003](0003-master-initialization-without-setup-code.md)으로 대체됐다. 아래 본문은 당시 결정의 이력으로 보존하며, 나머지 결정은 계속 적용한다.
 
 ## 배경과 문제
 

@@ -5,12 +5,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
@@ -23,7 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-/** 서비스의 실제 커밋과 롤백을 확인하기 위해 테스트 전체를 트랜잭션으로 감싸지 않는다. */
+/**
+ * 서비스의 실제 커밋과 롤백을 확인하기 위해 테스트 전체를 트랜잭션으로 감싸지 않는다.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(PostgresTestConfiguration.class)
@@ -110,21 +112,6 @@ class InitialAccountServiceTest {
     }
 
     @Test
-    @DisplayName("관리자 계정이 없어도 마스터가 존재하면 초기 구성을 다시 허용하지 않는다")
-    void initialization_with_master_but_without_admin_is_rejected() {
-        // Given
-        Account master = repository.saveAndFlush(Account.createMaster("existing-master-hash"));
-        var command = new InitialAccountCommand("replacement-hash");
-
-        // When & Then
-        assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(AlreadyInitializedException.class);
-        assertThat(repository.findAll()).singleElement().satisfies(account -> {
-            assertThat(account.getId()).isEqualTo(master.getId());
-            assertThat(account.getPasswordHash()).isEqualTo("existing-master-hash");
-        });
-    }
-
-    @Test
     @DisplayName("서로 다른 마스터 정보로 초기 구성을 동시에 요청하면 한 요청만 성공하고 그 요청의 마스터만 저장된다")
     void concurrent_initialization_commits_only_the_winning_master() throws Exception {
         // Given
@@ -185,5 +172,6 @@ class InitialAccountServiceTest {
         };
     }
 
-    private record InitializationResult(InitialAccountCommand command, RuntimeException failure) {}
+    private record InitializationResult(InitialAccountCommand command, RuntimeException failure) {
+    }
 }

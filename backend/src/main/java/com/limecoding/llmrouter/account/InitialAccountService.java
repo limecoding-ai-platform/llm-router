@@ -7,7 +7,8 @@ import org.hibernate.exception.ConstraintViolationException;
 
 /**
  * 최초 MASTER 저장을 담당하는 내부 서비스다.
- * 설정 코드 검증과 비밀번호 해싱은 이 서비스를 호출하기 전에 수행한다.
+ * MASTER가 없을 때만 생성하며 초기 설정 코드는 요구하지 않는다.
+ * 비밀번호는 호출 전에 해싱하여 전달한다.
  * ADMIN 생성은 별도 기능이며 초기 설정 완료 조건에 포함하지 않는다.
  */
 @Service
