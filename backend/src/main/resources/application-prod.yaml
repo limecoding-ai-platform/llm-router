@@ -1,3 +1,7 @@
 server:
   address: 127.0.0.1
   forward-headers-strategy: native
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate

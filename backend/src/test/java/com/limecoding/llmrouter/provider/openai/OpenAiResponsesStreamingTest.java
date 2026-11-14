@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.provider.openai;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.api.*;
 import com.limecoding.llmrouter.core.ProviderRegistry;
 import com.limecoding.llmrouter.core.model.*;
@@ -11,7 +14,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
-import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -31,30 +33,30 @@ class OpenAiResponsesStreamingTest {
                 "{\"type\":\"response.function_call_arguments.delta\",\"output_index\":2,\"delta\":\"}\"}",
                 "{\"type\":\"response.function_call_arguments.done\",\"output_index\":2,\"arguments\":\"{}\"}",
                 "{\"type\":\"response.output_text.done\",\"output_index\":1,\"content_index\":0,\"text\":\"hello\"}"))
-            assertFalse(mapper.accept(json.readTree(event), events::add));
-        assertTrue(mapper.accept(json.readTree("{\"type\":\"response.completed\",\"response\":" + OpenAiResponsesTest.RESPONSE + "}"), events::add));
-        assertEquals("hello", events.stream().filter(StreamEvent.TextDelta.class::isInstance)
-                .map(StreamEvent.TextDelta.class::cast).map(StreamEvent.TextDelta::text).reduce("", String::concat));
+            assertThat(mapper.accept(json.readTree(event), events::add)).isFalse();
+        assertThat(mapper.accept(json.readTree("{\"type\":\"response.completed\",\"response\":" + OpenAiResponsesTest.RESPONSE + "}"), events::add)).isTrue();
+        assertThat(events.stream().filter(StreamEvent.TextDelta.class::isInstance)
+                .map(StreamEvent.TextDelta.class::cast).map(StreamEvent.TextDelta::text).reduce("", String::concat)).isEqualTo("hello");
         var calls = events.stream().filter(StreamEvent.ToolCallDelta.class::isInstance)
                 .map(StreamEvent.ToolCallDelta.class::cast).flatMap(e -> e.toolCalls().stream()).toList();
-        assertEquals("call_1", calls.getFirst().id());
-        assertTrue(calls.stream().allMatch(c -> c.index() == 0));
-        assertEquals("{}", calls.stream().map(c -> c.function().arguments()).reduce("", String::concat));
-        assertEquals(FinishReason.TOOL_CALLS, ((StreamEvent.Finished)events.get(events.size() - 2)).reason());
+        assertThat(calls.getFirst().id()).isEqualTo("call_1");
+        assertThat(calls.stream().allMatch(c -> c.index() == 0)).isTrue();
+        assertThat(calls.stream().map(c -> c.function().arguments()).reduce("", String::concat)).isEqualTo("{}");
+        assertThat(((StreamEvent.Finished)events.get(events.size() - 2)).reason()).isEqualTo(FinishReason.TOOL_CALLS);
         var usage = (StreamEvent.UsageReported)events.getLast();
-        assertEquals(3, usage.cachedTokens());
-        assertEquals(2, usage.reasoningTokens());
+        assertThat(usage.cachedTokens()).isEqualTo(3);
+        assertThat(usage.reasoningTokens()).isEqualTo(2);
     }
 
     @Test void mapsIncompleteAndRejectsFailedOrErrorEvents() {
         var response = (tools.jackson.databind.node.ObjectNode)json.readTree(OpenAiResponsesTest.RESPONSE);
         response.put("status", "incomplete").putObject("incomplete_details").put("reason", "max_output_tokens");
         List<StreamEvent> events = new ArrayList<>();
-        assertTrue(new OpenAiResponsesStreamMapper().accept(json.valueToTree(Map.of("type", "response.incomplete", "response", response)), events::add));
-        assertTrue(events.stream().anyMatch(e -> e instanceof StreamEvent.Finished f && f.reason() == FinishReason.LENGTH));
+        assertThat(new OpenAiResponsesStreamMapper().accept(json.valueToTree(Map.of("type", "response.incomplete", "response", response)), events::add)).isTrue();
+        assertThat(events.stream().anyMatch(e -> e instanceof StreamEvent.Finished f && f.reason() == FinishReason.LENGTH)).isTrue();
         for (String type : List.of("response.failed", "error")) {
-            assertThrows(UpstreamProtocolException.class, () -> new OpenAiResponsesStreamMapper()
-                    .accept(json.valueToTree(Map.of("type", type)), e -> {}));
+            assertThatThrownBy(() -> new OpenAiResponsesStreamMapper()
+                    .accept(json.valueToTree(Map.of("type", type)), e -> {})).isInstanceOf(UpstreamProtocolException.class);
         }
     }
 
@@ -74,9 +76,9 @@ class OpenAiResponsesStreamingTest {
                     .andExpect(request().asyncStarted()).andReturn();
             pending.getAsyncResult(5000);
             String body = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertTrue(body.contains(truncated ? "event:response.failed" : "event:response.completed"));
-            assertFalse(body.contains("[DONE]"));
-            if (truncated) assertFalse(body.contains("event:response.completed"));
+            assertThat(body.contains(truncated ? "event:response.failed" : "event:response.completed")).isTrue();
+            assertThat(body.contains("[DONE]")).isFalse();
+            if (truncated) assertThat(body.contains("event:response.completed")).isFalse();
             server.verify();
         }
     }
@@ -93,9 +95,9 @@ class OpenAiResponsesStreamingTest {
                 "output_index", i, "delta", "x")), events::add);
         var calls = events.stream().filter(StreamEvent.ToolCallDelta.class::isInstance)
                 .map(StreamEvent.ToolCallDelta.class::cast).flatMap(e -> e.toolCalls().stream()).toList();
-        assertEquals(List.of(0, 1, 1, 0, 1, 0), calls.stream().map(StreamEvent.ToolCall::index).toList());
-        assertEquals("call_3", calls.get(0).id());
-        assertEquals("call_7", calls.get(1).id());
+        assertThat(calls.stream().map(StreamEvent.ToolCall::index).toList()).isEqualTo(List.of(0, 1, 1, 0, 1, 0));
+        assertThat(calls.get(0).id()).isEqualTo("call_3");
+        assertThat(calls.get(1).id()).isEqualTo("call_7");
     }
 
     @Test void preservesRefusalAndRejectsInconsistentFinalSnapshots() {
@@ -107,10 +109,10 @@ class OpenAiResponsesStreamingTest {
         mapper.accept(json.readTree("""
                 {"type":"response.refusal.done","output_index":0,"content_index":0,"refusal":"Cannot help"}
                 """), events::add);
-        assertEquals("Cannot help", events.stream().filter(StreamEvent.RefusalDelta.class::isInstance)
-                .map(StreamEvent.RefusalDelta.class::cast).map(StreamEvent.RefusalDelta::refusal).reduce("", String::concat));
-        assertThrows(UpstreamProtocolException.class, () -> mapper.accept(json.readTree("""
+        assertThat(events.stream().filter(StreamEvent.RefusalDelta.class::isInstance)
+                .map(StreamEvent.RefusalDelta.class::cast).map(StreamEvent.RefusalDelta::refusal).reduce("", String::concat)).isEqualTo("Cannot help");
+        assertThatThrownBy(() -> mapper.accept(json.readTree("""
                 {"type":"response.refusal.done","output_index":0,"content_index":0,"refusal":"different"}
-                """), events::add));
+                """), events::add)).isInstanceOf(UpstreamProtocolException.class);
     }
 }

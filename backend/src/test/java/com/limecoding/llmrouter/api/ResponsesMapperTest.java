@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.api.responses.ResponsesMapper;
 import com.limecoding.llmrouter.core.model.*;
 import com.limecoding.llmrouter.provider.anthropic.AnthropicMapper;
@@ -9,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
-import static org.junit.jupiter.api.Assertions.*;
 
 class ResponsesMapperTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -20,16 +22,16 @@ class ResponsesMapperTest {
             {"model":"openai/test","input":"hello","instructions":"Be concise",
              "max_output_tokens":100,"temperature":0.4,"stream":true,"store":false}
             """), "test");
-        assertEquals("SYSTEM", request.messages().getFirst().role().name());
-        assertEquals("hello", request.messages().getLast().content());
-        assertTrue(request.includeUsage());
+        assertThat(request.messages().getFirst().role().name()).isEqualTo("SYSTEM");
+        assertThat(request.messages().getLast().content()).isEqualTo("hello");
+        assertThat(request.includeUsage()).isTrue();
         var openai = json.valueToTree(new OpenAiMapper(Map.of("test", MaxTokensParam.MAX_TOKENS)).toWire(request));
-        assertEquals("system", openai.at("/messages/0/role").asText());
-        assertEquals(0.4, openai.path("temperature").asDouble());
+        assertThat(openai.at("/messages/0/role").asText()).isEqualTo("system");
+        assertThat(openai.path("temperature").asDouble()).isEqualTo(0.4);
         var anthropic = json.valueToTree(new AnthropicMapper(json).toWire(request));
-        assertEquals("Be concise", anthropic.path("system").asText());
-        assertEquals(1, anthropic.path("messages").size());
-        assertEquals(0.4, anthropic.path("temperature").asDouble());
+        assertThat(anthropic.path("system").asText()).isEqualTo("Be concise");
+        assertThat(anthropic.path("messages").size()).isEqualTo(1);
+        assertThat(anthropic.path("temperature").asDouble()).isEqualTo(0.4);
     }
 
     @Test void mapsParallelCallsAndResults() {
@@ -42,12 +44,12 @@ class ResponsesMapperTest {
              "tools":[{"type":"function","name":"weather","parameters":{"type":"object"},"strict":true}],
              "tool_choice":{"type":"function","name":"weather"}}
             """), "test");
-        assertEquals(4, request.messages().size());
-        assertEquals(2, request.messages().get(1).toolCalls().size());
-        assertEquals("c1", request.messages().get(2).toolCallId());
-        assertEquals("c2", request.messages().get(3).toolCallId());
-        assertEquals("weather", request.toolChoice().at("/function/name").asText());
-        assertTrue(request.tools().getFirst().function().strict());
+        assertThat(request.messages().size()).isEqualTo(4);
+        assertThat(request.messages().get(1).toolCalls().size()).isEqualTo(2);
+        assertThat(request.messages().get(2).toolCallId()).isEqualTo("c1");
+        assertThat(request.messages().get(3).toolCallId()).isEqualTo("c2");
+        assertThat(request.toolChoice().at("/function/name").asText()).isEqualTo("weather");
+        assertThat(request.tools().getFirst().function().strict()).isTrue();
     }
 
     @Test void rejectsMalformedAndUnsupportedInputs() {
@@ -62,7 +64,7 @@ class ResponsesMapperTest {
                 "{\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_image\",\"image_url\":\"x\"}]}]}",
                 "{\"input\":[{\"type\":\"function_call\",\"call_id\":\"a\",\"name\":\"f\",\"arguments\":\"[]\"}]}",
                 "{\"input\":[{\"type\":\"function_call_output\",\"call_id\":\"a\",\"output\":\"x\"}]}")) {
-            assertThrows(IllegalArgumentException.class, () -> mapper.toDomain(json.readTree(body), "test"), body);
+            assertThatThrownBy(() -> mapper.toDomain(json.readTree(body), "test")).as("%s", body).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -71,14 +73,14 @@ class ResponsesMapperTest {
             new Message.ToolCall("c1", "function", new Message.FunctionCall("f", "{}"))), null, null),
             FinishReason.LENGTH, new Usage(2, 3));
         var result = json.valueToTree(mapper.response(chat, "openai/test"));
-        assertEquals("response", result.path("object").asText());
-        assertTrue(result.path("id").asText().startsWith("resp_"));
-        assertEquals("incomplete", result.path("status").asText());
-        assertEquals("max_output_tokens", result.at("/incomplete_details/reason").asText());
-        assertEquals("hello", result.at("/output/0/content/0/text").asText());
-        assertEquals("c1", result.at("/output/1/call_id").asText());
-        assertEquals(5, result.at("/usage/total_tokens").asInt());
-        assertFalse(result.path("store").asBoolean());
+        assertThat(result.path("object").asText()).isEqualTo("response");
+        assertThat(result.path("id").asText().startsWith("resp_")).isTrue();
+        assertThat(result.path("status").asText()).isEqualTo("incomplete");
+        assertThat(result.at("/incomplete_details/reason").asText()).isEqualTo("max_output_tokens");
+        assertThat(result.at("/output/0/content/0/text").asText()).isEqualTo("hello");
+        assertThat(result.at("/output/1/call_id").asText()).isEqualTo("c1");
+        assertThat(result.at("/usage/total_tokens").asInt()).isEqualTo(5);
+        assertThat(result.path("store").asBoolean()).isFalse();
     }
 
     @Test void acceptsItsOwnTextAndRefusalOutputInConversationHistory() {
@@ -92,9 +94,9 @@ class ResponsesMapperTest {
             for (var item : response.output()) input.add(json.valueToTree(item));
             input.addObject().put("role", "user").put("content", "continue");
             var domain = mapper.toDomain(body, "test");
-            assertEquals(3, domain.messages().size());
-            assertEquals("hello", domain.messages().get(1).content());
-            assertEquals(refusal.isEmpty() ? null : refusal, domain.messages().get(1).refusal());
+            assertThat(domain.messages().size()).isEqualTo(3);
+            assertThat(domain.messages().get(1).content()).isEqualTo("hello");
+            assertThat(domain.messages().get(1).refusal()).isEqualTo(refusal.isEmpty() ? null : refusal);
         }
     }
 
@@ -106,7 +108,7 @@ class ResponsesMapperTest {
                 """), "test");
         for (boolean stream : List.of(false, true)) {
             var wire = json.valueToTree(new AnthropicMapper(json).toWire(domain, stream));
-            assertEquals("Cannot help", wire.at("/messages/1/content/0/text").asText());
+            assertThat(wire.at("/messages/1/content/0/text").asText()).isEqualTo("Cannot help");
         }
     }
 }

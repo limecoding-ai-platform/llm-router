@@ -1,5 +1,7 @@
 package com.limecoding.llmrouter.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.limecoding.llmrouter.core.*;
 import com.limecoding.llmrouter.core.model.*;
 import org.junit.jupiter.api.Test;
@@ -8,7 +10,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.function.Consumer;
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -28,8 +29,8 @@ class ResponsesControllerTest {
         var adapter = adapter();
         when(adapter.chat(any())).thenAnswer(call -> {
             ChatRequest request = call.getArgument(0);
-            assertEquals("test", request.model());
-            assertEquals("hello", request.messages().getFirst().content());
+            assertThat(request.model()).isEqualTo("test");
+            assertThat(request.messages().getFirst().content()).isEqualTo("hello");
             return new ChatResponse("upstream", "test", Message.assistant("ok", null, null, null), FinishReason.STOP, new Usage(1, 2));
         });
         mvc(adapter).perform(post("/v1/responses").contentType(MediaType.APPLICATION_JSON)
@@ -68,10 +69,10 @@ class ResponsesControllerTest {
                     .andExpect(request().asyncStarted()).andReturn();
             result.getAsyncResult(5000);
             var body = mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertTrue(body.contains("event:response.output_text.delta"));
-            assertTrue(body.contains(failure ? "event:response.failed" : "event:response.completed"));
-            assertFalse(body.contains("secret-provider-detail"));
-            assertFalse(body.contains("[DONE]"));
+            assertThat(body.contains("event:response.output_text.delta")).isTrue();
+            assertThat(body.contains(failure ? "event:response.failed" : "event:response.completed")).isTrue();
+            assertThat(body.contains("secret-provider-detail")).isFalse();
+            assertThat(body.contains("[DONE]")).isFalse();
         }
     }
 }

@@ -1,5 +1,9 @@
 package com.limecoding.llmrouter.provider.openai;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
 import com.limecoding.llmrouter.api.ChatCompletionsController;
 import com.limecoding.llmrouter.core.ProviderRegistry;
 import com.limecoding.llmrouter.core.model.ChatRequest;
@@ -20,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -39,18 +42,18 @@ class OpenAiStreamingTest {
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andExpect(request -> {
                     var body = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
-                    assertEquals(streaming, body.get("stream").asBoolean());
+                    assertThat(body.get("stream").asBoolean()).isEqualTo(streaming);
                     var messages = body.get("messages");
-                    assertEquals(4, messages.size());
-                    assertFalse(messages.get(0).has("tool_call_id"));
-                    assertFalse(messages.get(1).has("tool_call_id"));
+                    assertThat(messages.size()).isEqualTo(4);
+                    assertThat(messages.get(0).has("tool_call_id")).isFalse();
+                    assertThat(messages.get(1).has("tool_call_id")).isFalse();
                     var calls = messages.get(1).get("tool_calls");
                     for (int i = 0; i < 2; i++) {
                         var result = messages.get(i + 2);
-                        assertEquals("tool", result.get("role").stringValue());
-                        assertEquals(calls.get(i).get("id"), result.get("tool_call_id"));
-                        assertEquals(i == 0 ? "서울 23도" : "부산 25도", result.get("content").stringValue());
-                        assertFalse(result.has("tool_calls"));
+                        assertThat(result.get("role").stringValue()).isEqualTo("tool");
+                        assertThat(result.get("tool_call_id")).isEqualTo(calls.get(i).get("id"));
+                        assertThat(result.get("content").stringValue()).isEqualTo(i == 0 ? "서울 23도" : "부산 25도");
+                        assertThat(result.has("tool_calls")).isFalse();
                     }
                 })
                 .andRespond(withSuccess(streaming
@@ -70,7 +73,7 @@ class OpenAiStreamingTest {
                 {"role":"tool","tool_call_id":"call-b","content":"부산 25도"}]}
                 """.formatted(streaming);
         if (streaming) {
-            assertEquals("weather received", stream(body).getFirst().get("choices").get(0).get("delta").get("content").stringValue());
+            assertThat(stream(body).getFirst().get("choices").get(0).get("delta").get("content").stringValue()).isEqualTo("weather received");
         } else {
             var mvc = MockMvcBuilders.standaloneSetup(new ChatCompletionsController(new ProviderRegistry(List.of(adapter)))).build();
             mvc.perform(post("/v1/chat/completions").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -114,11 +117,11 @@ class OpenAiStreamingTest {
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andExpect(request -> {
                     var body = json.readTree(((MockClientHttpRequest) request).getBodyAsString());
-                    assertTrue(body.get("stream").asBoolean());
-                    assertTrue(body.get("stream_options").get("include_usage").asBoolean());
-                    assertEquals("get_weather", body.get("tools").get(0).get("function").get("name").stringValue());
-                    assertEquals("auto", body.get("tool_choice").stringValue());
-                    assertEquals(50, body.get("max_tokens").intValue());
+                    assertThat(body.get("stream").asBoolean()).isTrue();
+                    assertThat(body.get("stream_options").get("include_usage").asBoolean()).isTrue();
+                    assertThat(body.get("tools").get(0).get("function").get("name").stringValue()).isEqualTo("get_weather");
+                    assertThat(body.get("tool_choice").stringValue()).isEqualTo("auto");
+                    assertThat(body.get("max_tokens").intValue()).isEqualTo(50);
                 })
                 .andRespond(withSuccess(upstream, MediaType.TEXT_EVENT_STREAM));
         var chunks = stream("""
@@ -130,59 +133,59 @@ class OpenAiStreamingTest {
         var arguments = new StringBuilder[]{new StringBuilder(), new StringBuilder()};
         int initialCalls = 0;
         for (var response : chunks) {
-            assertEquals(chunks.getFirst().get("id"), response.get("id"));
-            assertEquals(chunks.getFirst().get("created"), response.get("created"));
-            assertEquals("chat.completion.chunk", response.get("object").stringValue());
+            assertThat(response.get("id")).isEqualTo(chunks.getFirst().get("id"));
+            assertThat(response.get("created")).isEqualTo(chunks.getFirst().get("created"));
+            assertThat(response.get("object").stringValue()).isEqualTo("chat.completion.chunk");
             for (var choice : response.get("choices")) {
-                assertEquals(2, choice.get("index").intValue());
+                assertThat(choice.get("index").intValue()).isEqualTo(2);
                 var delta = choice.get("delta");
                 if (delta.has("tool_calls")) {
                     for (var call : delta.get("tool_calls")) {
                         int index = call.get("index").intValue();
                         if (call.has("id")) {
                             initialCalls++;
-                            assertEquals(index == 0 ? "call-a" : "call-b", call.get("id").stringValue());
-                            assertEquals("function", call.get("type").stringValue());
+                            assertThat(call.get("id").stringValue()).isEqualTo(index == 0 ? "call-a" : "call-b");
+                            assertThat(call.get("type").stringValue()).isEqualTo("function");
                         } else {
-                            assertFalse(call.has("type"));
-                            assertFalse(call.get("function").has("name"));
+                            assertThat(call.has("type")).isFalse();
+                            assertThat(call.get("function").has("name")).isFalse();
                         }
                         arguments[index].append(call.get("function").get("arguments").stringValue());
                     }
                 }
             }
         }
-        assertEquals(2, initialCalls);
-        assertEquals("{\"city\":\"서울\"}", arguments[0].toString());
-        assertEquals("{\"city\":\"부산\"}", arguments[1].toString());
-        assertEquals("assistant", chunks.getFirst().get("choices").get(0).get("delta").get("role").stringValue());
+        assertThat(initialCalls).isEqualTo(2);
+        assertThat(arguments[0].toString()).isEqualTo("{\"city\":\"서울\"}");
+        assertThat(arguments[1].toString()).isEqualTo("{\"city\":\"부산\"}");
+        assertThat(chunks.getFirst().get("choices").get(0).get("delta").get("role").stringValue()).isEqualTo("assistant");
         var finished = chunks.get(chunks.size() - 2).get("choices").get(0);
-        assertTrue(finished.get("delta").isEmpty());
-        assertEquals("tool_calls", finished.get("finish_reason").stringValue());
+        assertThat(finished.get("delta").isEmpty()).isTrue();
+        assertThat(finished.get("finish_reason").stringValue()).isEqualTo("tool_calls");
         var usage = chunks.getLast();
-        assertTrue(usage.get("choices").isEmpty());
-        assertEquals(65, usage.get("usage").get("total_tokens").intValue());
-        assertEquals(10, usage.get("usage").get("prompt_tokens_details").get("cached_tokens").intValue());
-        assertEquals(3, usage.get("usage").get("completion_tokens_details").get("reasoning_tokens").intValue());
+        assertThat(usage.get("choices").isEmpty()).isTrue();
+        assertThat(usage.get("usage").get("total_tokens").intValue()).isEqualTo(65);
+        assertThat(usage.get("usage").get("prompt_tokens_details").get("cached_tokens").intValue()).isEqualTo(10);
+        assertThat(usage.get("usage").get("completion_tokens_details").get("reasoning_tokens").intValue()).isEqualTo(3);
         server.verify();
     }
 
     @Test
     void streamsTextAndRefusalWithoutUsageByDefault() throws Exception {
         server.expect(requestTo("https://openai.test/chat/completions"))
-                .andExpect(request -> assertFalse(json.readTree(((MockClientHttpRequest) request).getBodyAsString()).has("stream_options")))
+                .andExpect(request -> assertThat(json.readTree(((MockClientHttpRequest) request).getBodyAsString()).has("stream_options")).isFalse())
                 .andRespond(withSuccess(chunk(1, "{\"role\":\"assistant\",\"content\":\"hello\",\"refusal\":\"refused\"}", "content_filter")
                         + "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\n"
                         + "data: [DONE]", MediaType.TEXT_EVENT_STREAM));
         var chunks = stream("""
                 {"model":"openai/test","stream":true,"messages":[{"role":"user","content":"hello"}]}
                 """);
-        assertEquals(4, chunks.size());
-        assertEquals("hello", chunks.get(1).get("choices").get(0).get("delta").get("content").stringValue());
-        assertEquals("refused", chunks.get(2).get("choices").get(0).get("delta").get("refusal").stringValue());
+        assertThat(chunks.size()).isEqualTo(4);
+        assertThat(chunks.get(1).get("choices").get(0).get("delta").get("content").stringValue()).isEqualTo("hello");
+        assertThat(chunks.get(2).get("choices").get(0).get("delta").get("refusal").stringValue()).isEqualTo("refused");
         for (var chunk : chunks) {
-            assertEquals(1, chunk.get("choices").get(0).get("index").intValue());
-            assertFalse(chunk.hasNonNull("usage"));
+            assertThat(chunk.get("choices").get(0).get("index").intValue()).isEqualTo(1);
+            assertThat(chunk.hasNonNull("usage")).isFalse();
         }
         server.verify();
     }
@@ -191,7 +194,7 @@ class OpenAiStreamingTest {
     void failsOnTruncatedStreamInsteadOfReportingSuccess() {
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andRespond(withSuccess(chunk(0, "{}", "stop"), MediaType.TEXT_EVENT_STREAM));
-        assertThrows(RuntimeException.class, () -> adapter.stream(request(false), event -> {}));
+        assertThatThrownBy(() -> adapter.stream(request(false), event -> {})).isInstanceOf(RuntimeException.class);
         server.verify();
     }
 
@@ -199,7 +202,7 @@ class OpenAiStreamingTest {
     void failsOnInStreamError() {
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andRespond(withSuccess("data: {\"error\":{\"message\":\"failed\"}}\n\ndata: [DONE]\n\n", MediaType.TEXT_EVENT_STREAM));
-        assertThrows(RuntimeException.class, () -> adapter.stream(request(false), event -> {}));
+        assertThatThrownBy(() -> adapter.stream(request(false), event -> {})).isInstanceOf(RuntimeException.class);
         server.verify();
     }
 
@@ -208,19 +211,20 @@ class OpenAiStreamingTest {
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andRespond(withStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)
                         .body("{\"error\":{\"message\":\"rate limited\"}}").contentType(MediaType.APPLICATION_JSON));
-        var error = assertThrows(RestClientResponseException.class, () -> adapter.stream(request(false), event -> {}));
-        assertEquals(429, error.getStatusCode().value());
-        assertTrue(error.getResponseBodyAsString().contains("rate limited"));
+        var error = catchThrowableOfType(RestClientResponseException.class, () -> adapter.stream(request(false), event -> {}));
+        assertThat(error).isNotNull();
+        assertThat(error.getStatusCode().value()).isEqualTo(429);
+        assertThat(error.getResponseBodyAsString().contains("rate limited")).isTrue();
         server.verify();
     }
 
     @Test
     void includesUsageOnlyForRequestedStreamingAndValidatesModels() {
-        assertNull(mapper.toWire(request(true)).streamOptions());
-        assertNull(mapper.toWire(request(false), true).streamOptions());
-        assertTrue(mapper.toWire(request(true), true).streamOptions().includeUsage());
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWire(
-                new ChatRequest("missing", List.of(Message.user("hello")), null, null, null, null), true));
+        assertThat(mapper.toWire(request(true)).streamOptions()).isNull();
+        assertThat(mapper.toWire(request(false), true).streamOptions()).isNull();
+        assertThat(mapper.toWire(request(true), true).streamOptions().includeUsage()).isTrue();
+        assertThatThrownBy(() -> mapper.toWire(
+                new ChatRequest("missing", List.of(Message.user("hello")), null, null, null, null), true)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private ChatRequest request(boolean usage) {
@@ -236,8 +240,8 @@ class OpenAiStreamingTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM)).andReturn();
         var payloads = response.getResponse().getContentAsString(StandardCharsets.UTF_8).lines()
                 .filter(line -> line.startsWith("data:")).map(line -> line.substring(5).stripLeading()).toList();
-        assertEquals("[DONE]", payloads.getLast());
-        assertEquals(1, payloads.stream().filter("[DONE]"::equals).count());
+        assertThat(payloads.getLast()).isEqualTo("[DONE]");
+        assertThat(payloads.stream().filter("[DONE]"::equals).count()).isEqualTo(1);
         return payloads.subList(0, payloads.size() - 1).stream().map(json::readTree).toList();
     }
 

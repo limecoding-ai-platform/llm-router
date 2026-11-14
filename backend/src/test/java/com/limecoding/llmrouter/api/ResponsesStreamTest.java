@@ -1,12 +1,13 @@
 package com.limecoding.llmrouter.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.limecoding.llmrouter.api.responses.ResponsesStream;
 import com.limecoding.llmrouter.api.responses.ResponsesMapper;
 import com.limecoding.llmrouter.core.model.*;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 class ResponsesStreamTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -20,23 +21,23 @@ class ResponsesStreamTest {
         stream.accept(new StreamEvent.TextDelta("lo"));
         stream.accept(tool(0, null, null, "}"));
         stream.accept(new StreamEvent.Finished(FinishReason.TOOL_CALLS));
-        assertFalse(events.stream().anyMatch(e -> e.get("type").equals("response.completed")));
+        assertThat(events.stream().anyMatch(e -> e.get("type").equals("response.completed"))).isFalse();
         stream.accept(new StreamEvent.UsageReported(new Usage(10, 5), 2, 3));
         stream.complete();
-        for (int i = 0; i < events.size(); i++) assertEquals(i, events.get(i).get("sequence_number"));
-        assertEquals("response.created", events.getFirst().get("type"));
+        for (int i = 0; i < events.size(); i++) assertThat(events.get(i).get("sequence_number")).isEqualTo(i);
+        assertThat(events.getFirst().get("type")).isEqualTo("response.created");
         var last = json.valueToTree(events.getLast());
-        assertEquals("response.completed", last.path("type").asText());
-        assertEquals("Hello", last.at("/response/output/0/content/0/text").asText());
-        assertEquals("{}", last.at("/response/output/1/arguments").asText());
-        assertEquals("c2", last.at("/response/output/2/call_id").asText());
-        assertEquals(2, last.at("/response/usage/input_tokens_details/cached_tokens").asInt());
-        assertEquals(3, last.at("/response/usage/output_tokens_details/reasoning_tokens").asInt());
+        assertThat(last.path("type").asText()).isEqualTo("response.completed");
+        assertThat(last.at("/response/output/0/content/0/text").asText()).isEqualTo("Hello");
+        assertThat(last.at("/response/output/1/arguments").asText()).isEqualTo("{}");
+        assertThat(last.at("/response/output/2/call_id").asText()).isEqualTo("c2");
+        assertThat(last.at("/response/usage/input_tokens_details/cached_tokens").asInt()).isEqualTo(2);
+        assertThat(last.at("/response/usage/output_tokens_details/reasoning_tokens").asInt()).isEqualTo(3);
         var added = events.stream().filter(e -> e.get("type").equals("response.output_item.added")).toList();
         for (var event : added) {
             var tree = json.valueToTree(event);
             int index = tree.path("output_index").asInt();
-            assertEquals(tree.at("/item/id"), last.at("/response/output/" + index + "/id"));
+            assertThat(last.at("/response/output/" + index + "/id")).isEqualTo(tree.at("/item/id"));
         }
     }
 
@@ -47,9 +48,9 @@ class ResponsesStreamTest {
         stream.accept(new StreamEvent.Finished(FinishReason.CONTENT_FILTER));
         stream.complete();
         var last = json.valueToTree(events.getLast());
-        assertEquals("response.incomplete", last.path("type").asText());
-        assertEquals("Cannot help", last.at("/response/output/0/content/0/refusal").asText());
-        assertEquals("content_filter", last.at("/response/incomplete_details/reason").asText());
+        assertThat(last.path("type").asText()).isEqualTo("response.incomplete");
+        assertThat(last.at("/response/output/0/content/0/refusal").asText()).isEqualTo("Cannot help");
+        assertThat(last.at("/response/incomplete_details/reason").asText()).isEqualTo("content_filter");
     }
 
     @Test void failsTruncatedStreamAndDoesNotCompleteTwice() {
@@ -57,12 +58,12 @@ class ResponsesStreamTest {
         var stream = new ResponsesStream("test", events::add);
         stream.accept(new StreamEvent.TextDelta("partial"));
         stream.complete();
-        assertEquals("response.failed", events.getLast().get("type"));
+        assertThat(events.getLast().get("type")).isEqualTo("response.failed");
         int size = events.size();
         stream.fail();
         stream.complete();
-        assertEquals(size, events.size());
-        assertFalse(events.stream().anyMatch(e -> e.get("type").equals("response.completed")));
+        assertThat(events.size()).isEqualTo(size);
+        assertThat(events.stream().anyMatch(e -> e.get("type").equals("response.completed"))).isFalse();
     }
 
     @Test void emitsLengthIncompleteAndRejectsMissingToolIdentity() {
@@ -71,13 +72,13 @@ class ResponsesStreamTest {
         stream.accept(tool(0, null, null, "{}"));
         stream.accept(new StreamEvent.Finished(FinishReason.TOOL_CALLS));
         stream.complete();
-        assertEquals("response.failed", events.getLast().get("type"));
+        assertThat(events.getLast().get("type")).isEqualTo("response.failed");
         events.clear();
         stream = new ResponsesStream("test", events::add);
         stream.accept(new StreamEvent.TextDelta("partial"));
         stream.accept(new StreamEvent.Finished(FinishReason.LENGTH));
         stream.complete();
-        assertEquals("response.incomplete", events.getLast().get("type"));
+        assertThat(events.getLast().get("type")).isEqualTo("response.incomplete");
     }
 
     private StreamEvent.ToolCallDelta tool(int index, String id, String name, String args) {
@@ -98,9 +99,9 @@ class ResponsesStreamTest {
         for (var item : json.valueToTree(events.getLast()).at("/response/output")) input.add(item);
         input.addObject().put("type", "function_call_output").put("call_id", "c1").put("output", "sunny");
         var domain = new ResponsesMapper().toDomain(body, "test");
-        assertEquals(3, domain.messages().size());
-        assertEquals("Checking weather", domain.messages().get(1).content());
-        assertEquals("c1", domain.messages().get(1).toolCalls().getFirst().id());
-        assertEquals("c1", domain.messages().getLast().toolCallId());
+        assertThat(domain.messages().size()).isEqualTo(3);
+        assertThat(domain.messages().get(1).content()).isEqualTo("Checking weather");
+        assertThat(domain.messages().get(1).toolCalls().getFirst().id()).isEqualTo("c1");
+        assertThat(domain.messages().getLast().toolCallId()).isEqualTo("c1");
     }
 }

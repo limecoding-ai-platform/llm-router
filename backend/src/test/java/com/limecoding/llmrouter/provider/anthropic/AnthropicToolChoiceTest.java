@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.provider.anthropic;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.core.model.ChatRequest;
 import com.limecoding.llmrouter.core.model.Message;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,7 +14,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnthropicToolChoiceTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -47,16 +49,16 @@ class AnthropicToolChoiceTest {
             "{\"type\":\"function\",\"function\":{\"name\":42}}"})
     void rejectsUnsupportedOrMalformedChoice(String input) {
         var request = request(json.readTree(input));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWire(request));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWire(request, true));
+        assertThatThrownBy(() -> mapper.toWire(request)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> mapper.toWire(request, true)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private void assertChoice(JsonNode input, JsonNode expected) {
         var request = request(input);
         for (var wire : List.of(mapper.toWire(request), mapper.toWire(request, true))) {
             JsonNode actual = json.readTree(json.writeValueAsString(wire));
-            assertFalse(actual.has("toolChoice"));
-            assertEquals(expected, actual.get("tool_choice"));
+            assertThat(actual.has("toolChoice")).isFalse();
+            assertThat(actual.get("tool_choice")).isEqualTo(expected);
         }
     }
 
