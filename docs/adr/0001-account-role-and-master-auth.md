@@ -1,15 +1,17 @@
 # ADR-0001: 계정 역할과 마스터 인증 경계
 
-- 상태: 승인
+- 상태: 대체됨
 - 영역: 공통
 - 작성일: 2026-11-14
 - 결정일: 2026-11-14
 - 관련 이슈·PR: [#21 최초 계정 구성 및 관리자 로그인](https://github.com/limecoding-ai-platform/llm-router/issues/21), [#31 ADR 작성 방법 문서화](https://github.com/limecoding-ai-platform/llm-router/issues/31)
 - 승인 근거: [계정 구분 변경 요청](https://github.com/limecoding-ai-platform/llm-router/issues/21#issuecomment-6872326405), [본문 반영 및 후속 이슈 분리 합의](https://github.com/limecoding-ai-platform/llm-router/issues/21#issuecomment-6872374378), 2026-11-14 작업 대화의 명시적 합의(아래 설명)
 - 대체하는 ADR: 없음
-- 이 ADR을 대체한 ADR: 없음
+- 이 ADR을 대체한 ADR: [ADR-0002: MASTER 단독 초기 설정과 전체 기능 권한](0002-master-only-initial-setup.md)
 
 작업 대화에서 사용자는 단일 계정 테이블과 역할 컬럼, 고정된 마스터 식별자와 비밀번호, 마스터 진입점 비노출 및 로그인 요청 경로 분리, `MASTER`·`ADMIN`·`USER` 역할 구분에 동의했다. 대화의 별도 공개 링크는 없다. 아래 결정은 이 합의와 이슈 #21에 반영된 요구사항을 기록하며, 미결 사항까지 승인됐다는 의미는 아니다. 승인 상태는 구현 완료를 의미하지 않는다.
+
+> 2026-11-14: 초기 계정 구성·MASTER 사용 범위·관련 구현 범위는 [ADR-0002](0002-master-only-initial-setup.md)로 대체됐다. 아래 본문은 당시 결정의 이력으로 보존한다. 유지되는 계정·인증 경계와 미결 사항의 적용 관계는 ADR-0002를 함께 확인한다.
 
 ## 배경과 문제
 

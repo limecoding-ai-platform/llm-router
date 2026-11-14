@@ -85,4 +85,5 @@ ADR(Architecture Decision Record)은 중요한 결정의 배경과 근거를 보
 
 | 번호 | 제목 | 상태 | 영역 |
 |---|---|---|---|
-| 0001 | [계정 역할과 마스터 인증 경계](0001-account-role-and-master-auth.md) | 승인 | 공통 |
+| 0001 | [계정 역할과 마스터 인증 경계](0001-account-role-and-master-auth.md) | 대체됨 | 공통 |
+| 0002 | [MASTER 단독 초기 설정과 전체 기능 권한](0002-master-only-initial-setup.md) | 승인 | 공통 |

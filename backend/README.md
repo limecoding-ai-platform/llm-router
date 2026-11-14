@@ -53,7 +53,11 @@ IntelliJ에서도 Docker 실행 후 테스트를 바로 실행할 수 있습니�
 
 ### 계정 테스트
 
+최초 계정 구성은 [ADR-0002](../docs/adr/0002-master-only-initial-setup.md)에 따라 MASTER만 생성합니다. 내부 `InitialAccountService`는 이미 해싱된 마스터 비밀번호를 입력받으며, MASTER 존재 여부로 완료를 판단합니다. 설정 코드 검증·비밀번호 해싱·MASTER 로그인·ADMIN 생성 API는 별도 구현 대상입니다.
+
 - `AccountTest`: 역할별 생성 결과, 초기 상태, 필수값의 null·빈 문자열·공백 거부를 확인합니다. DB 없이 실행할 수 있습니다.
+- `InitialAccountServiceTest`: MASTER 단독 생성, 완료 여부 조회, 재설정 거부, 잘못된 입력 시 데이터 미생성, 동시 초기 구성에서 한 요청만 성공하는지 확인합니다. 실제 커밋을 검증하고 테스트 전후 JPA로 계정 데이터를 비웁니다.
+- `InitialAccountServiceFailureTest`: 사전 조회 이후 MASTER 중복 충돌은 서비스 예외로 변환하고 다른 제약 오류는 보존하는지 확인합니다. DB 없이 실행할 수 있습니다.
 - `AccountRepositoryTest`: Flyway가 만든 PostgreSQL 스키마에 역할별 계정을 저장하고, 영속성 컨텍스트를 비운 뒤 다시 조회합니다. ID·생성 시각의 DB 생성과 필드 매핑을 확인합니다.
 - `AccountConcurrencyTest`: 두 연결의 독립된 트랜잭션으로 동일 이메일·MASTER 동시 생성을 시도합니다. 하나만 커밋되고 다른 하나는 해당 UNIQUE 제약으로 실패하는지, 최종 저장 건수가 한 건인지 확인합니다. 실제 커밋하므로 테스트 전후 `repository.deleteAllInBatch()`로 계정 데이터를 비웁니다. 테스트 메서드의 순차 실행을 전제로 하며, 테스트 내부의 저장 작업만 동시에 실행합니다.
 

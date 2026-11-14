@@ -8,7 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
@@ -64,15 +66,15 @@ class InitialAccountServiceTest {
     }
 
     @Test
-    @DisplayName("빈 DB에서 최초 계정을 구성하면 마스터와 관리자가 입력한 정보로 함께 저장된다")
-    void initial_account_creation_in_empty_database_saves_master_and_admin() {
+    @DisplayName("빈 DB에서 최초 계정을 구성하면 마스터만 입력한 정보로 저장된다")
+    void initial_account_creation_in_empty_database_saves_only_master() {
         // Given
-        var command = new InitialAccountCommand("master-hash", "admin@example.com", "admin-hash", "첫 관리자");
+        var command = new InitialAccountCommand("master-hash");
 
         // When
         service.initialize(command);
 
-        // Then: 서비스 반환 후 새 조회로 커밋된 두 계정을 확인한다.
+        // Then: 서비스 반환 후 새 조회로 커밋된 마스터 한 명을 확인한다.
         assertAccountsMatch(command);
         assertThat(service.isInitialized()).isTrue();
     }
@@ -81,12 +83,10 @@ class InitialAccountServiceTest {
     @DisplayName("초기 계정 구성을 완료한 뒤 다시 요청하면 거부하고 기존 계정 정보를 유지한다")
     void initialization_after_completion_is_rejected_without_changing_accounts() {
         // Given
-        var original = new InitialAccountCommand("original-master-hash", "original@example.com",
-                "original-admin-hash", "기존 관리자");
+        var original = new InitialAccountCommand("original-master-hash");
         service.initialize(original);
         List<Long> originalIds = repository.findAll().stream().map(Account::getId).toList();
-        var repeated = new InitialAccountCommand("replacement-master-hash", "replacement@example.com",
-                "replacement-admin-hash", "새 관리자");
+        var repeated = new InitialAccountCommand("replacement-master-hash");
 
         // When & Then
         assertThatThrownBy(() -> service.initialize(repeated)).isInstanceOf(AlreadyInitializedException.class);
@@ -95,32 +95,41 @@ class InitialAccountServiceTest {
                 .containsExactlyInAnyOrderElementsOf(originalIds);
     }
 
-    @Test
-    @DisplayName("최초 관리자의 이메일이 기존 사용자와 중복되면 구성을 거부하고 마스터도 남기지 않는다")
-    void initial_account_creation_with_duplicate_admin_email_rolls_back_new_accounts() {
+    @DisplayName("마스터 비밀번호 해시가 없거나 공백뿐이면 초기 구성을 거부하고 계정을 남기지 않는다")
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "   ", "\t", "\n"})
+    void initialization_with_missing_or_blank_password_hash_leaves_database_empty(String passwordHash) {
         // Given
-        String email = "existing@example.com";
-        Account existing = repository.saveAndFlush(Account.createUser(email, "existing-hash", "기존 사용자"));
-        var command = new InitialAccountCommand("master-hash", email, "admin-hash", "첫 관리자");
+        var command = new InitialAccountCommand(passwordHash);
 
         // When & Then
-        assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(repository.findAll()).singleElement().satisfies(account -> {
-            assertThat(account.getId()).isEqualTo(existing.getId());
-            assertThat(account.getRole()).isEqualTo(AccountRole.USER);
-            assertThat(account.getEmail()).isEqualTo(email);
-            assertThat(account.getPasswordHash()).isEqualTo("existing-hash");
-            assertThat(account.getDisplayName()).isEqualTo("기존 사용자");
-        });
+        assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(repository.findAll()).isEmpty();
         assertThat(service.isInitialized()).isFalse();
     }
 
     @Test
-    @DisplayName("서로 다른 관리자 정보로 초기 구성을 동시에 요청하면 한 요청만 성공하고 그 요청의 두 계정만 저장된다")
-    void concurrent_initialization_commits_only_the_winning_master_and_admin() throws Exception {
+    @DisplayName("관리자 계정이 없어도 마스터가 존재하면 초기 구성을 다시 허용하지 않는다")
+    void initialization_with_master_but_without_admin_is_rejected() {
         // Given
-        var first = new InitialAccountCommand("first-master-hash", "first@example.com", "first-admin-hash", "첫 요청");
-        var second = new InitialAccountCommand("second-master-hash", "second@example.com", "second-admin-hash", "두 번째 요청");
+        Account master = repository.saveAndFlush(Account.createMaster("existing-master-hash"));
+        var command = new InitialAccountCommand("replacement-hash");
+
+        // When & Then
+        assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(AlreadyInitializedException.class);
+        assertThat(repository.findAll()).singleElement().satisfies(account -> {
+            assertThat(account.getId()).isEqualTo(master.getId());
+            assertThat(account.getPasswordHash()).isEqualTo("existing-master-hash");
+        });
+    }
+
+    @Test
+    @DisplayName("서로 다른 마스터 정보로 초기 구성을 동시에 요청하면 한 요청만 성공하고 그 요청의 마스터만 저장된다")
+    void concurrent_initialization_commits_only_the_winning_master() throws Exception {
+        // Given
+        var first = new InitialAccountCommand("first-master-hash");
+        var second = new InitialAccountCommand("second-master-hash");
 
         // When
         List<InitializationResult> results = initializeConcurrently(first, second);
@@ -135,22 +144,13 @@ class InitialAccountServiceTest {
     }
 
     private void assertAccountsMatch(InitialAccountCommand command) {
-        List<Account> accounts = repository.findAll();
-        assertThat(accounts).hasSize(2);
-        assertThat(accounts).filteredOn(account -> account.getRole() == AccountRole.MASTER)
-                .singleElement().satisfies(master -> assertSoftly(softly -> {
-                    softly.assertThat(master.getEmail()).isNull();
-                    softly.assertThat(master.getPasswordHash()).isEqualTo(command.masterPasswordHash());
-                    softly.assertThat(master.getDisplayName()).isEqualTo("Root");
-                    softly.assertThat(master.getStatus()).isEqualTo(AccountStatus.ACTIVE);
-                }));
-        assertThat(accounts).filteredOn(account -> account.getRole() == AccountRole.ADMIN)
-                .singleElement().satisfies(admin -> assertSoftly(softly -> {
-                    softly.assertThat(admin.getEmail()).isEqualTo(command.adminEmail());
-                    softly.assertThat(admin.getPasswordHash()).isEqualTo(command.adminPasswordHash());
-                    softly.assertThat(admin.getDisplayName()).isEqualTo(command.adminDisplayName());
-                    softly.assertThat(admin.getStatus()).isEqualTo(AccountStatus.ACTIVE);
-                }));
+        assertThat(repository.findAll()).singleElement().satisfies(master -> assertSoftly(softly -> {
+            softly.assertThat(master.getRole()).isEqualTo(AccountRole.MASTER);
+            softly.assertThat(master.getEmail()).isNull();
+            softly.assertThat(master.getPasswordHash()).isEqualTo(command.masterPasswordHash());
+            softly.assertThat(master.getDisplayName()).isEqualTo("Root");
+            softly.assertThat(master.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        }));
     }
 
     private List<InitializationResult> initializeConcurrently(InitialAccountCommand first, InitialAccountCommand second)
