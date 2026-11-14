@@ -1,9 +1,10 @@
 package com.limecoding.llmrouter.account;
 
-import org.springframework.stereotype.Service;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.annotation.Transactional;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 최초 MASTER 저장을 담당하는 내부 서비스다.
@@ -14,9 +15,13 @@ import org.hibernate.exception.ConstraintViolationException;
 @Service
 public class InitialAccountService {
     private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public InitialAccountService(AccountRepository accountRepository) {
+    public InitialAccountService(
+            AccountRepository accountRepository,
+            PasswordEncoder passwordEncoder) {
         this.accountRepository = accountRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
@@ -31,7 +36,15 @@ public class InitialAccountService {
             throw new AlreadyInitializedException();
         }
 
-        Account master = Account.createMaster(command.masterPasswordHash());
+        String rawPassword = command.masterPassword();
+
+        if (checkPasswordIsValid(rawPassword)) {
+            throw new IllegalArgumentException("마스터 비밀번호는 필수입니다.");
+        }
+
+        String passwordHash = passwordEncoder.encode(rawPassword);
+        Account master = Account.createMaster(passwordHash);
+
         try {
             // 사전 조회 이후 경합은 DB 제약으로 막고, 반환 전에 충돌을 확인한다.
             accountRepository.saveAndFlush(master);
@@ -41,6 +54,10 @@ public class InitialAccountService {
             }
             throw failure;
         }
+    }
+
+    private static boolean checkPasswordIsValid(String rawPassword) {
+        return rawPassword == null || rawPassword.isBlank();
     }
 
     private boolean isDuplicateMaster(Throwable failure) {

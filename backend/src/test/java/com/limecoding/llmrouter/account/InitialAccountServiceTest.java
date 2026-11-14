@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
@@ -34,6 +35,8 @@ class InitialAccountServiceTest {
     private InitialAccountService service;
     @Autowired
     private AccountRepository repository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     @AfterEach
@@ -71,7 +74,7 @@ class InitialAccountServiceTest {
     @DisplayName("빈 DB에서 최초 계정을 구성하면 마스터만 입력한 정보로 저장된다")
     void initial_account_creation_in_empty_database_saves_only_master() {
         // Given
-        var command = new InitialAccountCommand("master-hash");
+        var command = new InitialAccountCommand("master-password");
 
         // When
         service.initialize(command);
@@ -85,10 +88,10 @@ class InitialAccountServiceTest {
     @DisplayName("초기 계정 구성을 완료한 뒤 다시 요청하면 거부하고 기존 계정 정보를 유지한다")
     void initialization_after_completion_is_rejected_without_changing_accounts() {
         // Given
-        var original = new InitialAccountCommand("original-master-hash");
+        var original = new InitialAccountCommand("original-master-password");
         service.initialize(original);
         List<Long> originalIds = repository.findAll().stream().map(Account::getId).toList();
-        var repeated = new InitialAccountCommand("replacement-master-hash");
+        var repeated = new InitialAccountCommand("replacement-master-password");
 
         // When & Then
         assertThatThrownBy(() -> service.initialize(repeated)).isInstanceOf(AlreadyInitializedException.class);
@@ -97,13 +100,13 @@ class InitialAccountServiceTest {
                 .containsExactlyInAnyOrderElementsOf(originalIds);
     }
 
-    @DisplayName("마스터 비밀번호 해시가 없거나 공백뿐이면 초기 구성을 거부하고 계정을 남기지 않는다")
+    @DisplayName("마스터 비밀번호가 없거나 공백뿐이면 초기 구성을 거부하고 계정을 남기지 않는다")
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "   ", "\t", "\n"})
-    void initialization_with_missing_or_blank_password_hash_leaves_database_empty(String passwordHash) {
+    void initialization_with_missing_or_blank_password_leaves_database_empty(String password) {
         // Given
-        var command = new InitialAccountCommand(passwordHash);
+        var command = new InitialAccountCommand(password);
 
         // When & Then
         assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(IllegalArgumentException.class);
@@ -115,8 +118,8 @@ class InitialAccountServiceTest {
     @DisplayName("서로 다른 마스터 정보로 초기 구성을 동시에 요청하면 한 요청만 성공하고 그 요청의 마스터만 저장된다")
     void concurrent_initialization_commits_only_the_winning_master() throws Exception {
         // Given
-        var first = new InitialAccountCommand("first-master-hash");
-        var second = new InitialAccountCommand("second-master-hash");
+        var first = new InitialAccountCommand("first-master-password");
+        var second = new InitialAccountCommand("second-master-password");
 
         // When
         List<InitializationResult> results = initializeConcurrently(first, second);
@@ -134,7 +137,9 @@ class InitialAccountServiceTest {
         assertThat(repository.findAll()).singleElement().satisfies(master -> assertSoftly(softly -> {
             softly.assertThat(master.getRole()).isEqualTo(AccountRole.MASTER);
             softly.assertThat(master.getEmail()).isNull();
-            softly.assertThat(master.getPasswordHash()).isEqualTo(command.masterPasswordHash());
+            softly.assertThat(master.getPasswordHash()).isNotEqualTo(command.masterPassword());
+            softly.assertThat(passwordEncoder.matches(command.masterPassword(), master.getPasswordHash()))
+                    .isTrue();
             softly.assertThat(master.getDisplayName()).isEqualTo("Root");
             softly.assertThat(master.getStatus()).isEqualTo(AccountStatus.ACTIVE);
         }));
