@@ -88,3 +88,4 @@ ADR(Architecture Decision Record)은 중요한 결정의 배경과 근거를 보
 | 0001 | [계정 역할과 마스터 인증 경계](0001-account-role-and-master-auth.md) | 대체됨 | 공통 |
 | 0002 | [MASTER 단독 초기 설정과 전체 기능 권한](0002-master-only-initial-setup.md) | 대체됨 | 공통 |
 | 0003 | [초기 설정 코드 없이 MASTER 초기화](0003-master-initialization-without-setup-code.md) | 승인 | 공통 |
+| 0004 | [Argon2id 비밀번호 해싱과 자원 기반 비용 설정](0004-argon2id-password-hashing.md) | 승인 | 공통 |
