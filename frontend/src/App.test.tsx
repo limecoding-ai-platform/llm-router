@@ -11,6 +11,8 @@ import userEvent from '@testing-library/user-event'
 import { BrowserRouter } from 'react-router'
 import App from '@/App'
 
+vi.mock('@/api/setup', () => ({ getSetupStatus: vi.fn(async () => true) }))
+
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   vi.stubGlobal(
@@ -48,8 +50,9 @@ describe('console routing', () => {
     ['/settings', '설정'],
   ])(
     'opens %s directly with the matching title and active menu',
-    (path, title) => {
+    async (path, title) => {
       renderAt(path)
+      await screen.findByRole('heading', { level: 1 })
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title)
       const menu = within(screen.getByRole('navigation', { name: '주 메뉴' }))
       expect(
@@ -61,6 +64,7 @@ describe('console routing', () => {
   it('navigates with history and restores the page on remount', async () => {
     const user = userEvent.setup()
     const view = renderAt('/')
+    await screen.findByRole('heading', { level: 1 })
     const menu = within(screen.getByRole('navigation', { name: '주 메뉴' }))
     await user.click(menu.getByRole('link', { name: 'API 키' }))
     expect(window.location.pathname).toBe('/keys')
@@ -84,6 +88,7 @@ describe('console routing', () => {
         <App />
       </BrowserRouter>,
     )
+    await screen.findByRole('heading', { level: 1 })
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       '요청 기록',
     )
@@ -94,6 +99,7 @@ describe('console routing', () => {
     async (path) => {
       const user = userEvent.setup()
       renderAt(path)
+      await screen.findByRole('heading', { level: 1 })
       expect(
         screen.getByRole('heading', { name: '페이지를 찾을 수 없습니다' }),
       ).toBeTruthy()
@@ -106,8 +112,9 @@ describe('console routing', () => {
     },
   )
 
-  it('matches query strings and trailing slashes', () => {
+  it('matches query strings and trailing slashes', async () => {
     renderAt('/keys/?filter=active')
+    await screen.findByRole('heading', { level: 1 })
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('API 키')
     expect(
       within(screen.getByRole('navigation'))
