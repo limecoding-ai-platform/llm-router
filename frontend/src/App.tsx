@@ -1,9 +1,9 @@
-import { Route, Routes } from 'react-router'
 import ConsoleLayout from '@/layouts/ConsoleLayout'
-import HomePage from '@/pages/HomePage'
-import PlaceholderPage from '@/pages/PlaceholderPage'
-import NotFoundPage from '@/pages/NotFoundPage'
 import { navigation } from '@/navigation'
+import HomePage from '@/pages/HomePage'
+import NotFoundPage from '@/pages/NotFoundPage'
+import PlaceholderPage from '@/pages/PlaceholderPage'
+import { Route, Routes } from 'react-router'
 
 export default function App() {
   return (

@@ -1,14 +1,8 @@
-import { Link, Outlet, matchPath, useLocation } from 'react-router'
+import { Icon } from '@/components/Icon'
+import { ModeToggle } from '@/components/mode-toggle'
 import { navigation } from '@/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Icon, type IconName } from '@/components/Icon'
-import { useTheme, type Theme } from '@/hooks/useTheme'
-
-const themes: { value: Theme; label: string; icon: IconName }[] = [
-  { value: 'system', label: '시스템 설정', icon: 'monitor' },
-  { value: 'light', label: '라이트', icon: 'sun' },
-  { value: 'dark', label: '다크', icon: 'moon' },
-]
+import { Link, Outlet, matchPath, useLocation } from 'react-router'
 
 export default function ConsoleLayout() {
   const location = useLocation()
@@ -16,7 +10,6 @@ export default function ConsoleLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const { theme, setTheme } = useTheme()
   const accountRef = useRef<HTMLDivElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const current = navigation.find((item) =>
@@ -146,17 +139,7 @@ export default function ConsoleLayout() {
                 <span>계정이 연결되지 않았습니다.</span>
               </div>
               <div className="theme-switch" role="group" aria-label="화면 테마">
-                {themes.map((item) => (
-                  <button
-                    key={item.value}
-                    title={item.label}
-                    aria-label={item.label}
-                    aria-pressed={theme === item.value}
-                    onClick={() => setTheme(item.value)}
-                  >
-                    <Icon name={item.icon} />
-                  </button>
-                ))}
+                <ModeToggle />
               </div>
               <div className="popover-divider" />
               <Link
