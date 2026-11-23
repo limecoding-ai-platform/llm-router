@@ -381,9 +381,9 @@ svg {
   flex-direction: column;
   min-height: 100dvh;
 }
-.page-header,
-main,
-.page-footer {
+.console .page-header,
+.console main,
+.console.page-footer {
   width: 100%;
   max-width: 1200px;
   margin-inline: auto;
@@ -412,7 +412,7 @@ h1 {
   font-size: 10px;
   color: var(--muted);
 }
-main {
+.console main {
   flex: 1;
 }
 .welcome-panel {
