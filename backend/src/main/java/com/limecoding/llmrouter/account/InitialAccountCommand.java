@@ -1,6 +1,6 @@
 package com.limecoding.llmrouter.account;
 
-/** 내부 계정 구성용 입력이다. 평문 비밀번호 대신 이미 해싱한 값을 전달한다. */
+/** 내부 계정 구성용 입력이다. 평문 비밀번호는 서비스에서 검증하고 해싱한다. */
 public record InitialAccountCommand(
         String masterPassword
 ) {

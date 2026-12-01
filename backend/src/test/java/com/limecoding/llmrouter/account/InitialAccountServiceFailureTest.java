@@ -25,10 +25,10 @@ class InitialAccountServiceFailureTest {
         repository = mock(AccountRepository.class);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
 
-        command = new InitialAccountCommand("master-password");
+        command = new InitialAccountCommand("Master123!");
         when(passwordEncoder.encode(command.masterPassword())).thenReturn("encoded-master-password");
 
-        service = new InitialAccountService(repository, passwordEncoder);
+        service = new InitialAccountService(repository, passwordEncoder, new PasswordValidator());
     }
 
     @Test

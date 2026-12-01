@@ -9,19 +9,23 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 최초 MASTER 저장을 담당하는 내부 서비스다.
  * MASTER가 없을 때만 생성하며 초기 설정 코드는 요구하지 않는다.
- * 비밀번호는 호출 전에 해싱하여 전달한다.
+ * 전달받은 평문 비밀번호를 검증한 뒤 해싱하여 저장한다.
  * ADMIN 생성은 별도 기능이며 초기 설정 완료 조건에 포함하지 않는다.
  */
 @Service
 public class InitialAccountService {
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordValidator passwordValidator;
 
     public InitialAccountService(
             AccountRepository accountRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            PasswordValidator passwordValidator
+    ) {
         this.accountRepository = accountRepository;
         this.passwordEncoder = passwordEncoder;
+        this.passwordValidator = passwordValidator;
     }
 
     @Transactional(readOnly = true)
@@ -38,8 +42,9 @@ public class InitialAccountService {
 
         String rawPassword = command.masterPassword();
 
-        if (checkPasswordIsValid(rawPassword)) {
-            throw new IllegalArgumentException("마스터 비밀번호는 필수입니다.");
+        var violations = passwordValidator.validate(rawPassword);
+        if (!violations.isEmpty()) {
+            throw new PasswordValidationException(violations);
         }
 
         String passwordHash = passwordEncoder.encode(rawPassword);
@@ -54,10 +59,6 @@ public class InitialAccountService {
             }
             throw failure;
         }
-    }
-
-    private static boolean checkPasswordIsValid(String rawPassword) {
-        return rawPassword == null || rawPassword.isBlank();
     }
 
     private boolean isDuplicateMaster(Throwable failure) {
