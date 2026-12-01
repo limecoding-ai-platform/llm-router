@@ -53,7 +53,7 @@ IntelliJ에서도 Docker 실행 후 테스트를 바로 실행할 수 있습니�
 
 ### 계정 테스트
 
-최초 계정 구성은 [ADR-0002](../docs/adr/0002-master-only-initial-setup.md)와 [ADR-0003](../docs/adr/0003-master-initialization-without-setup-code.md)에 따라 초기 설정 코드 없이 MASTER만 생성합니다. 내부 `InitialAccountService.initialize()`는 이미 해싱된 마스터 비밀번호를 입력받아 MASTER가 없을 때 생성하며, MASTER가 있으면 재초기화를 거부합니다. 초기 설정 완료 여부는 MASTER 존재 여부로 판단합니다. 초기화 호출 경로·비밀번호 해싱·MASTER 로그인·ADMIN 생성 API는 별도 구현 대상입니다.
+최초 계정 구성은 [ADR-0002](../docs/adr/0002-master-only-initial-setup.md)와 [ADR-0003](../docs/adr/0003-master-initialization-without-setup-code.md)에 따라 초기 설정 코드 없이 MASTER만 생성합니다. 내부 `InitialAccountService.initialize()`는 평문 비밀번호를 검증하고 Argon2id로 해싱한 뒤 MASTER가 없을 때 생성하며, MASTER가 있으면 재초기화를 거부합니다. 초기화 완료 여부는 MASTER 존재 여부로 판단합니다. 초기 설정·MASTER/ADMIN 로그인·ADMIN 생성 API와 운영 절차는 [설치·로그인 안내](../docs/api/setup-auth.md)를 참고하세요.
 
 - `AccountTest`: 역할별 생성 결과, 초기 상태, 필수값의 null·빈 문자열·공백 거부를 확인합니다. DB 없이 실행할 수 있습니다.
 - `InitialAccountServiceTest`: MASTER 단독 생성, 완료 여부 조회, 재설정 거부, 잘못된 입력 시 데이터 미생성, 동시 초기 구성에서 한 요청만 성공하는지 확인합니다. 실제 커밋을 검증하고 테스트 전후 JPA로 계정 데이터를 비웁니다.
@@ -69,7 +69,7 @@ IntelliJ에서도 Docker 실행 후 테스트를 바로 실행할 수 있습니�
 .\backend\gradlew.bat -p backend test --tests 'com.limecoding.llmrouter.account.AccountRepositoryTest'
 ```
 
-`AccountRepositoryTest`의 계정 데이터는 테스트마다 롤백됩니다. `AccountConcurrencyTest`는 실제 커밋 후 테스트 데이터를 삭제합니다. Flyway 마이그레이션과 ID 시퀀스 증가는 롤백 대상이 아니므로 테스트 전용 DB를 사용합니다. 비밀번호 해싱 정책과 로그인 동작은 서비스 구현 시 별도로 검증합니다.
+`AccountRepositoryTest`의 계정 데이터는 테스트마다 롤백됩니다. `AccountConcurrencyTest`는 실제 커밋 후 테스트 데이터를 삭제합니다. Flyway 마이그레이션과 ID 시퀀스 증가는 롤백 대상이 아니므로 테스트 전용 DB를 사용합니다. `ConsoleAuthIntegrationTest`는 비밀번호 해싱, 세션 로그인·로그아웃, CSRF와 MASTER 전용 ADMIN 생성 권한을 실제 PostgreSQL로 검증합니다.
 
 `password authentication failed`가 발생하면 최초 DB 생성 시 비밀번호와 실행 설정을 비교합니다. `database "{DB_NAME}" does not exist`는 URL의 변수 표기가 `${DB_NAME}`인지 확인합니다. 애플리케이션도 Compose 안에서 실행하는 경우 호스트는 `localhost` 대신 서비스명 `postgres`를 사용합니다.
 

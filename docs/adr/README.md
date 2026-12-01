@@ -91,3 +91,6 @@ ADR(Architecture Decision Record)은 중요한 결정의 배경과 근거를 보
 | 0004 | [Argon2id 비밀번호 해싱과 자원 기반 비용 설정](0004-argon2id-password-hashing.md) | 승인 | 공통 |
 | 0005 | [초기 설정 API 접근 조건과 외부 공개 절차](0005-initial-setup-access-and-public-release.md) | 승인 | 공통 |
 | 0007 | [관리 콘솔 UI 구현에 Tailwind CSS와 shadcn/ui 도입](0007-tailwind-and-shadcn-ui.md) | 승인 | 프런트엔드 |
+| 0008 | [초기화 API와 관리 API 오류 계약](0008-setup-api-and-problem-details.md) | 승인 | 공통 |
+| 0009 | [W3C 요청 추적과 응답 상관관계](0009-w3c-request-tracing.md) | 승인 | 백엔드 |
+| 0010 | [콘솔 세션 인증과 MASTER의 ADMIN 생성](0010-console-session-authentication.md) | 승인 | 공통 |
