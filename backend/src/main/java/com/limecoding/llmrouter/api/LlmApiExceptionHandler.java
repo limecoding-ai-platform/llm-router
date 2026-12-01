@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.RestClientResponseException;
 
-@RestControllerAdvice
-public class ApiExceptionHandler {
+@RestControllerAdvice(assignableTypes = {ChatCompletionsController.class, ResponsesController.class, ModelController.class})
+public class LlmApiExceptionHandler {
 
-    private final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    private final Logger log = LoggerFactory.getLogger(LlmApiExceptionHandler.class);
 
     @ExceptionHandler(UnsupportedApiException.class)
     public ResponseEntity<OpenAiErrorResponse> handleUnsupportedApi(UnsupportedApiException e) {
@@ -25,7 +25,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(UpstreamProtocolException.class)
     public ResponseEntity<OpenAiErrorResponse> handleProtocolError(UpstreamProtocolException e) {
-        log.warn("Invalid upstream response: {}", e.getMessage());
+        log.warn("Invalid upstream response: exception={}", e.getClass().getSimpleName());
         return ResponseEntity.status(502).body(OpenAiErrorResponse.of(
                 "Upstream returned an invalid or failed response", "server_error", null, "upstream_error"));
     }
@@ -39,7 +39,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<String> handleUpstream(RestClientResponseException e) {
-        log.warn("Upstream error {}: {}", e.getStatusCode(), e.getResponseBodyAsString());
+        log.warn("Upstream error: status={}", e.getStatusCode());
 
         return ResponseEntity.status(e.getStatusCode())
                 .contentType(MediaType.APPLICATION_JSON)

@@ -53,6 +53,10 @@ public class Account {
     protected Account() {
     }
 
+    public void recordLogin() {
+        this.lastLoginAt = Instant.now();
+    }
+
     private Account(
             String email,
             String passwordHash,

@@ -1,4 +1,8 @@
 server:
+  servlet:
+    session:
+      cookie:
+        secure: true
   address: 127.0.0.1
   forward-headers-strategy: native
 spring:
