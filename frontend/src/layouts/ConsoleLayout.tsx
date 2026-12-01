@@ -3,8 +3,14 @@ import { ModeToggle } from '@/components/mode-toggle'
 import { navigation } from '@/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, matchPath, useLocation } from 'react-router'
+import { useSession } from '@/hooks/useSession'
+import { logout } from '@/api/auth'
+import { ApiError } from '@/api/client'
 
 export default function ConsoleLayout() {
+  const session = useSession()
+  const [logoutError, setLogoutError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -15,7 +21,24 @@ export default function ConsoleLayout() {
   const current = navigation.find((item) =>
     matchPath({ path: item.path, end: true }, location.pathname),
   )
-  const title = current?.label ?? '404'
+  const title =
+    current?.label ??
+    (location.pathname === '/admins/new' ? '관리자 생성' : '404')
+
+  async function signOut() {
+    setLoggingOut(true)
+    setLogoutError('')
+    try {
+      await logout()
+      session.setAccount(null)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401)
+        session.setAccount(null)
+      else setLogoutError('로그아웃하지 못했습니다. 다시 시도해주세요.')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
 
   useEffect(() => {
     document.title = `${title} · LLM Router`
@@ -99,6 +122,11 @@ export default function ConsoleLayout() {
           />
         </label>
         <nav className="navigation" aria-label="주 메뉴">
+          {session.account?.role === 'MASTER' && (
+            <Link className="nav-item" to="/admins/new" onClick={closeMenus}>
+              관리자 생성
+            </Link>
+          )}
           {['프로젝트', '관리'].map((group) => (
             <div className="nav-group" key={group}>
               <div className="nav-heading sidebar-label">{group}</div>
@@ -135,8 +163,10 @@ export default function ConsoleLayout() {
               aria-label="계정 및 화면 설정"
             >
               <div className="account-summary">
-                <strong>로컬 미리보기</strong>
-                <span>계정이 연결되지 않았습니다.</span>
+                <strong>{session.account?.displayName}</strong>
+                <span>
+                  {session.account?.email ?? 'MASTER'} · {session.account?.role}
+                </span>
               </div>
               <div className="theme-switch" role="group" aria-label="화면 테마">
                 <ModeToggle />
@@ -152,7 +182,14 @@ export default function ConsoleLayout() {
                 <Icon name="arrow" />
               </Link>
               <div className="account-note">
-                로그인과 계정 관리는 추후 제공됩니다.
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => void signOut()}
+                >
+                  {loggingOut ? '로그아웃 중…' : '로그아웃'}
+                </button>
+                {logoutError && <p role="alert">{logoutError}</p>}
               </div>
             </section>
           )}
@@ -166,8 +203,8 @@ export default function ConsoleLayout() {
           >
             <span className="avatar">L</span>
             <span className="account-copy sidebar-label">
-              <strong>로컬 워크스페이스</strong>
-              <span>개발 환경</span>
+              <strong>{session.account?.displayName}</strong>
+              <span>{session.account?.role}</span>
             </span>
             <span className="sidebar-label">⌃</span>
           </button>

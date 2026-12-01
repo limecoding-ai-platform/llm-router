@@ -14,7 +14,7 @@ describe('getSetupStatus', () => {
       const controller = new AbortController()
       expect(await getSetupStatus(controller.signal)).toBe(initialized)
       expect(fetch).toHaveBeenCalledWith(
-        '/api/setup/status',
+        '/api/setup',
         expect.objectContaining({
           signal: controller.signal,
           cache: 'no-store',

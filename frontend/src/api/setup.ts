@@ -1,9 +1,7 @@
 import { ApiError, apiRequest } from '@/api/client'
 
-// Proposed contract: GET /api/setup/status -> { initialized: boolean }.
-// The backend HTTP endpoint is pending; only its service exists today.
 export async function getSetupStatus(signal: AbortSignal): Promise<boolean> {
-  const data = await apiRequest<unknown>('/setup/status', {
+  const data = await apiRequest<unknown>('/setup', {
     signal,
     cache: 'no-store',
   })
