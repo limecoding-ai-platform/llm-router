@@ -45,7 +45,7 @@ public class ResponsesController {
     private SseEmitter stream(ProviderAdapter adapter, ChatRequest domain, String model) {
         var emitter = new SseEmitter(0L);
         var disconnected = new AtomicBoolean();
-        Thread worker = Thread.ofVirtual().unstarted(() -> {
+        Thread worker = Thread.ofVirtual().unstarted(TraceTasks.wrap(() -> {
             ResponsesStream state = null;
             try {
                 state = new ResponsesStream(model, event -> {
@@ -73,10 +73,10 @@ public class ResponsesController {
                     emitter.complete();
                 } catch (Exception sendError) { emitter.completeWithError(sendError); }
             }
-        });
-        emitter.onCompletion(() -> { disconnected.set(true); worker.interrupt(); });
-        emitter.onTimeout(() -> { disconnected.set(true); worker.interrupt(); emitter.complete(); });
-        emitter.onError(error -> { disconnected.set(true); worker.interrupt(); });
+        }));
+        emitter.onCompletion(TraceTasks.wrap(() -> { disconnected.set(true); worker.interrupt(); }));
+        emitter.onTimeout(TraceTasks.wrap(() -> { disconnected.set(true); worker.interrupt(); emitter.complete(); }));
+        emitter.onError(TraceTasks.wrapConsumer(error -> { disconnected.set(true); worker.interrupt(); }));
         worker.start();
         return emitter;
     }

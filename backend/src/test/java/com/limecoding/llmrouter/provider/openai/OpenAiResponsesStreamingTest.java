@@ -70,7 +70,7 @@ class OpenAiResponsesStreamingTest {
             if (!truncated) upstream += "data: {\"type\":\"response.completed\",\"response\":" + OpenAiResponsesTest.RESPONSE.replace("\n", "") + "}";
             server.expect(requestTo("https://openai.test/responses")).andRespond(withSuccess(upstream, MediaType.TEXT_EVENT_STREAM));
             var mvc = MockMvcBuilders.standaloneSetup(new ResponsesController(new ProviderRegistry(List.of(adapter))))
-                    .setControllerAdvice(new ApiExceptionHandler()).build();
+                    .setControllerAdvice(new LlmApiExceptionHandler()).build();
             var pending = mvc.perform(post("/v1/responses").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"model\":\"openai/test\",\"input\":\"hi\",\"stream\":true}"))
                     .andExpect(request().asyncStarted()).andReturn();

@@ -94,7 +94,7 @@ class OpenAiResponsesTest {
         var adapter = adapter(builder, Set.of(ApiType.CHAT_COMPLETIONS, ApiType.RESPONSES));
         var registry = new ProviderRegistry(List.of(adapter));
         var mvc = MockMvcBuilders.standaloneSetup(new ResponsesController(registry), new ChatCompletionsController(registry))
-                .setControllerAdvice(new ApiExceptionHandler()).build();
+                .setControllerAdvice(new LlmApiExceptionHandler()).build();
         server.expect(requestTo("https://openai.test/responses"))
                 .andExpect(request -> assertThat(json.readTree(((MockClientHttpRequest)request).getBodyAsString()).has("input")).isTrue())
                 .andRespond(withSuccess(RESPONSE, MediaType.APPLICATION_JSON));
@@ -118,7 +118,7 @@ class OpenAiResponsesTest {
             var server = MockRestServiceServer.bindTo(builder).build();
             var registry = new ProviderRegistry(List.of(adapter(builder, Set.of(supported))));
             var mvc = MockMvcBuilders.standaloneSetup(new ResponsesController(registry), new ChatCompletionsController(registry))
-                    .setControllerAdvice(new ApiExceptionHandler()).build();
+                    .setControllerAdvice(new LlmApiExceptionHandler()).build();
             boolean responses = supported == ApiType.CHAT_COMPLETIONS;
             for (boolean stream : List.of(false, true)) {
                 String body = "{\"model\":\"openai/test\",\"stream\":" + stream + "," +

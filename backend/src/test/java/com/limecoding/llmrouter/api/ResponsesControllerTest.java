@@ -23,7 +23,7 @@ class ResponsesControllerTest {
     }
     private MockMvc mvc(ProviderAdapter adapter) {
         return MockMvcBuilders.standaloneSetup(new ResponsesController(new ProviderRegistry(List.of(adapter))))
-                .setControllerAdvice(new ApiExceptionHandler()).build();
+                .setControllerAdvice(new LlmApiExceptionHandler()).build();
     }
     @Test void routesJsonAndReturnsResponsesEnvelope() throws Exception {
         var adapter = adapter();
