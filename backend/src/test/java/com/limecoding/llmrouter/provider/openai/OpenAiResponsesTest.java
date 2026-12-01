@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.provider.openai;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.api.*;
 import com.limecoding.llmrouter.api.responses.ResponsesMapper;
 import com.limecoding.llmrouter.core.ProviderRegistry;
@@ -13,7 +16,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
-import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -40,38 +42,38 @@ class OpenAiResponsesTest {
              "tools":[{"type":"function","name":"weather","parameters":{"type":"object"},"strict":true}],
              "tool_choice":{"type":"function","name":"weather"}}
             """), "test");
-        assertEquals(ApiType.RESPONSES, domain.apiType());
+        assertThat(domain.apiType()).isEqualTo(ApiType.RESPONSES);
         var wire = json.valueToTree(mapper.toWire(domain, true));
-        assertFalse(wire.has("messages"));
-        assertFalse(wire.has("max_tokens"));
-        assertFalse(wire.has("max_completion_tokens"));
-        assertFalse(wire.has("stream_options"));
-        assertFalse(wire.path("store").asBoolean());
-        assertEquals("system", wire.at("/input/0/role").asText());
-        assertEquals("function_call", wire.at("/input/2/type").asText());
-        assertEquals("c1", wire.at("/input/3/call_id").asText());
-        assertEquals("sunny", wire.at("/input/3/output").asText());
-        assertEquals("weather", wire.at("/tools/0/name").asText());
-        assertFalse(wire.at("/tools/0").has("function"));
-        assertEquals("weather", wire.at("/tool_choice/name").asText());
-        assertEquals(100, wire.path("max_output_tokens").asInt());
-        assertEquals(0.5, wire.path("temperature").asDouble());
+        assertThat(wire.has("messages")).isFalse();
+        assertThat(wire.has("max_tokens")).isFalse();
+        assertThat(wire.has("max_completion_tokens")).isFalse();
+        assertThat(wire.has("stream_options")).isFalse();
+        assertThat(wire.path("store").asBoolean()).isFalse();
+        assertThat(wire.at("/input/0/role").asText()).isEqualTo("system");
+        assertThat(wire.at("/input/2/type").asText()).isEqualTo("function_call");
+        assertThat(wire.at("/input/3/call_id").asText()).isEqualTo("c1");
+        assertThat(wire.at("/input/3/output").asText()).isEqualTo("sunny");
+        assertThat(wire.at("/tools/0/name").asText()).isEqualTo("weather");
+        assertThat(wire.at("/tools/0").has("function")).isFalse();
+        assertThat(wire.at("/tool_choice/name").asText()).isEqualTo("weather");
+        assertThat(wire.path("max_output_tokens").asInt()).isEqualTo(100);
+        assertThat(wire.path("temperature").asDouble()).isEqualTo(0.5);
     }
 
     @Test void parsesResponseCallIdAndIncompleteOrFailureStatus() {
         var response = mapper.toDomain(json.readTree(RESPONSE));
-        assertEquals("hello", response.message().content());
-        assertEquals("call_1", response.message().toolCalls().getFirst().id());
-        assertEquals(FinishReason.TOOL_CALLS, response.finishReason());
-        assertEquals(19, response.usage().totalTokens());
+        assertThat(response.message().content()).isEqualTo("hello");
+        assertThat(response.message().toolCalls().getFirst().id()).isEqualTo("call_1");
+        assertThat(response.finishReason()).isEqualTo(FinishReason.TOOL_CALLS);
+        assertThat(response.usage().totalTokens()).isEqualTo(19);
         var incomplete = json.readTree(RESPONSE).deepCopy();
         ((tools.jackson.databind.node.ObjectNode) incomplete).put("status", "incomplete")
                 .putObject("incomplete_details").put("reason", "max_output_tokens");
-        assertEquals(FinishReason.LENGTH, mapper.toDomain(incomplete).finishReason());
+        assertThat(mapper.toDomain(incomplete).finishReason()).isEqualTo(FinishReason.LENGTH);
         for (String status : List.of("failed", "in_progress", "cancelled")) {
             var invalid = json.readTree(RESPONSE).deepCopy();
             ((tools.jackson.databind.node.ObjectNode) invalid).put("status", status);
-            assertThrows(RuntimeException.class, () -> mapper.toDomain(invalid));
+            assertThatThrownBy(() -> mapper.toDomain(invalid)).isInstanceOf(RuntimeException.class);
         }
     }
 
@@ -81,9 +83,9 @@ class OpenAiResponsesTest {
                 null, null, null, null, false, ApiType.RESPONSES);
         var wire = json.valueToTree(mapper.toWire(domain, false));
         var assistant = wire.at("/input/1");
-        assertEquals("assistant", assistant.path("role").asText());
-        assertTrue(assistant.path("content").isString());
-        assertEquals("answer\n\nCannot help with that part", assistant.path("content").asText());
+        assertThat(assistant.path("role").asText()).isEqualTo("assistant");
+        assertThat(assistant.path("content").isString()).isTrue();
+        assertThat(assistant.path("content").asText()).isEqualTo("answer\n\nCannot help with that part");
     }
 
     @Test void bothIngressPathsUseTheirOwnUpstreamEndpoint() throws Exception {
@@ -92,9 +94,9 @@ class OpenAiResponsesTest {
         var adapter = adapter(builder, Set.of(ApiType.CHAT_COMPLETIONS, ApiType.RESPONSES));
         var registry = new ProviderRegistry(List.of(adapter));
         var mvc = MockMvcBuilders.standaloneSetup(new ResponsesController(registry), new ChatCompletionsController(registry))
-                .setControllerAdvice(new ApiExceptionHandler()).build();
+                .setControllerAdvice(new LlmApiExceptionHandler()).build();
         server.expect(requestTo("https://openai.test/responses"))
-                .andExpect(request -> assertTrue(json.readTree(((MockClientHttpRequest)request).getBodyAsString()).has("input")))
+                .andExpect(request -> assertThat(json.readTree(((MockClientHttpRequest)request).getBodyAsString()).has("input")).isTrue())
                 .andRespond(withSuccess(RESPONSE, MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://openai.test/chat/completions"))
                 .andRespond(withSuccess("""
@@ -116,7 +118,7 @@ class OpenAiResponsesTest {
             var server = MockRestServiceServer.bindTo(builder).build();
             var registry = new ProviderRegistry(List.of(adapter(builder, Set.of(supported))));
             var mvc = MockMvcBuilders.standaloneSetup(new ResponsesController(registry), new ChatCompletionsController(registry))
-                    .setControllerAdvice(new ApiExceptionHandler()).build();
+                    .setControllerAdvice(new LlmApiExceptionHandler()).build();
             boolean responses = supported == ApiType.CHAT_COMPLETIONS;
             for (boolean stream : List.of(false, true)) {
                 String body = "{\"model\":\"openai/test\",\"stream\":" + stream + "," +

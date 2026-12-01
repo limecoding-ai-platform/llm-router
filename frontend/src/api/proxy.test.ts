@@ -43,6 +43,16 @@ it('proxies JSON requests, query strings and auth without swallowing API errors 
         headers: { Authorization: 'Bearer test-key' },
       }),
     ).toEqual({ url: '/v1/models?limit=2', method: 'GET' })
+    expect(
+      await request('/setup', {
+        headers: { Authorization: 'Bearer test-key' },
+      }),
+    ).toEqual({ url: '/api/setup', method: 'GET' })
+    expect(
+      await request('/auth/csrf', {
+        headers: { Authorization: 'Bearer test-key' },
+      }),
+    ).toEqual({ url: '/api/auth/csrf', method: 'GET' })
     await expect(request('/v1/models')).rejects.toMatchObject({
       kind: 'http',
       status: 401,

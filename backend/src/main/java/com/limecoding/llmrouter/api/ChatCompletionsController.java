@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @RequestMapping("/v1")
 @RestController
@@ -64,9 +65,11 @@ public class ChatCompletionsController {
         var adapter = registry.get(ref.provider());
         adapter.validateRequest(domain);
 
-        Thread.startVirtualThread(() -> {
+        var disconnected = new AtomicBoolean();
+        Thread worker = Thread.ofVirtual().unstarted(TraceTasks.wrap(() -> {
             try {
                 adapter.stream(domain, event -> {
+                    if (disconnected.get()) throw new IllegalStateException("Client disconnected");
                     if (event instanceof StreamEvent.UsageReported && !domain.includeUsage()) return;
                     try {
                         emitter.send(SseEmitter.event()
@@ -74,15 +77,20 @@ public class ChatCompletionsController {
                                         MediaType.APPLICATION_JSON
                                 ));
                     } catch (IOException e) {
+                        disconnected.set(true);
                         throw new RuntimeException(e);
                     }
                 });
                 emitter.send(SseEmitter.event().data("[DONE]"));
                 emitter.complete();
             } catch (Exception e) {
-                emitter.completeWithError(e);
+                if (!disconnected.get()) emitter.completeWithError(e);
             }
-        });
+        }));
+        emitter.onCompletion(TraceTasks.wrap(() -> { disconnected.set(true); worker.interrupt(); }));
+        emitter.onTimeout(TraceTasks.wrap(() -> { disconnected.set(true); worker.interrupt(); emitter.complete(); }));
+        emitter.onError(TraceTasks.wrapConsumer(error -> { disconnected.set(true); worker.interrupt(); }));
+        worker.start();
 
         return emitter;
     }

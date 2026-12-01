@@ -1,5 +1,7 @@
 package com.limecoding.llmrouter.provider.anthropic;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.limecoding.llmrouter.core.model.ChatRequest;
 import com.limecoding.llmrouter.core.model.Message;
 import com.limecoding.llmrouter.core.model.Tool;
@@ -11,7 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnthropicToolSerializationTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -25,9 +26,9 @@ class AnthropicToolSerializationTest {
         var wire = new AnthropicMapper(json).toWire(request, streaming);
         var actual = json.readTree(json.writeValueAsString(wire)).get("tools").get(0);
 
-        assertEquals(json.readTree("""
+        assertThat(actual).isEqualTo(json.readTree("""
                 {"name":"weather","description":"Weather","input_schema":{"type":"object"}}
-                """), actual);
+                """));
     }
 
     @Test
@@ -36,7 +37,7 @@ class AnthropicToolSerializationTest {
         var tool = new AnthropicTool("weather", "Weather", json.readTree("{\"type\":\"object\"}"), List.of(example));
         var actual = json.readTree(json.writeValueAsString(tool));
 
-        assertFalse(actual.has("input_example"));
-        assertEquals(json.readTree("[{\"location\":\"Seoul\"}]"), actual.get("input_examples"));
+        assertThat(actual.has("input_example")).isFalse();
+        assertThat(actual.get("input_examples")).isEqualTo(json.readTree("[{\"location\":\"Seoul\"}]"));
     }
 }

@@ -4,6 +4,8 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status?: number
   readonly code?: string
+  readonly traceId?: string
+  readonly violations: { field: string; code: string; message: string }[]
 
   constructor(
     kind: ApiErrorKind,
@@ -11,18 +13,51 @@ export class ApiError extends Error {
     status?: number,
     code?: string,
     cause?: unknown,
+    problem?: {
+      traceId?: string
+      violations?: { field: string; code: string; message: string }[]
+    },
   ) {
     super(message, { cause })
     this.name = 'ApiError'
     this.kind = kind
     this.status = status
     this.code = code
+    this.traceId = problem?.traceId
+    this.violations = problem?.violations ?? []
   }
 }
 
 export type ApiRequestOptions = Omit<RequestInit, 'body'> & { json?: unknown }
 
-function errorDetails(body: unknown): { message?: string; code?: string } {
+function errorDetails(body: unknown): {
+  message?: string
+  code?: string
+  traceId?: string
+  violations?: { field: string; code: string; message: string }[]
+} {
+  if (body && typeof body === 'object' && 'detail' in body) {
+    return {
+      message: typeof body.detail === 'string' ? body.detail : undefined,
+      code:
+        'type' in body && typeof body.type === 'string' ? body.type : undefined,
+      traceId:
+        'traceId' in body && typeof body.traceId === 'string'
+          ? body.traceId
+          : undefined,
+      violations:
+        'violations' in body && Array.isArray(body.violations)
+          ? body.violations.filter(
+              (v): v is { field: string; code: string; message: string } =>
+                v !== null &&
+                typeof v === 'object' &&
+                typeof v.field === 'string' &&
+                typeof v.code === 'string' &&
+                typeof v.message === 'string',
+            )
+          : [],
+    }
+  }
   if (!body || typeof body !== 'object' || !('error' in body)) return {}
   const error = body.error
   if (!error || typeof error !== 'object') return {}
@@ -60,7 +95,12 @@ export function createApiClient(baseUrl: string) {
     const body = json === undefined ? undefined : JSON.stringify(json)
 
     try {
-      const response = await fetch(`${base}${path}`, { ...init, headers, body })
+      const response = await fetch(`${base}${path}`, {
+        credentials: 'same-origin',
+        ...init,
+        headers,
+        body,
+      })
       if (response.status === 204 || response.status === 205)
         return undefined as T
       const text = await response.text()
@@ -85,6 +125,8 @@ export function createApiClient(baseUrl: string) {
           details.message || `API 요청에 실패했습니다. (${response.status})`,
           response.status,
           details.code,
+          undefined,
+          details,
         )
       }
       return payload as T

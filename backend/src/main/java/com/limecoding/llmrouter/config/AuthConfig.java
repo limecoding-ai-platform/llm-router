@@ -19,7 +19,7 @@ public class AuthConfig {
         var registration = new FilterRegistrationBean<>(filter);
 
         registration.addUrlPatterns("/v1/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);  // 인증 실패는 최대한 일찍 끊기
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);  // 인증 실패는 최대한 일찍 끊기
 
         return registration;
     }

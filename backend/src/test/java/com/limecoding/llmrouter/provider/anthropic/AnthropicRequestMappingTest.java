@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.provider.anthropic;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.core.model.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,7 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnthropicRequestMappingTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -65,21 +67,21 @@ class AnthropicRequestMappingTest {
     void rejectsArgumentsThatAreNotOneJsonObject(String arguments) {
         var request = request(List.of(Message.assistant(null,
                 List.of(call("a", "ping", arguments)), null, null)));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWire(request));
+        assertThatThrownBy(() -> mapper.toWire(request)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", " "})
     void rejectsResultWithoutCallId(String id) {
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWire(request(List.of(result(id, "ok")))));
+        assertThatThrownBy(() -> mapper.toWire(request(List.of(result(id, "ok"))))).isInstanceOf(IllegalArgumentException.class);
     }
 
     private void assertMessages(List<Message> messages, String expected) {
         var request = request(messages);
         for (var wire : List.of(mapper.toWire(request), mapper.toWire(request, true))) {
             JsonNode actual = json.readTree(json.writeValueAsString(wire));
-            assertEquals(json.readTree(expected), actual.get("messages"));
+            assertThat(actual.get("messages")).isEqualTo(json.readTree(expected));
         }
     }
 

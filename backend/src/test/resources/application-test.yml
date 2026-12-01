@@ -1,0 +1,10 @@
+# DB 접속 정보는 PostgresTestConfiguration의 @ServiceConnection에서 제공한다.
+router:
+  auth:
+    api-keys:
+      - test-router-key
+  providers:
+    openai:
+      api-key: test-openai-key
+    anthropic:
+      api-key: test-anthropic-key

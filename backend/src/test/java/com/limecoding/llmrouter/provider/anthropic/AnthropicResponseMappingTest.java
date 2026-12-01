@@ -1,11 +1,13 @@
 package com.limecoding.llmrouter.provider.anthropic;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.limecoding.llmrouter.core.model.FinishReason;
 import com.limecoding.llmrouter.provider.anthropic.wire.AnthropicResponse;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnthropicResponseMappingTest {
     private final JsonMapper json = JsonMapper.builder().build();
@@ -23,19 +25,19 @@ class AnthropicResponseMappingTest {
                 ]
                 """, "tool_use"));
 
-        assertEquals("Checking now.", response.message().content());
+        assertThat(response.message().content()).isEqualTo("Checking now.");
         var calls = response.message().toolCalls();
-        assertEquals(2, calls.size());
-        assertEquals("call-1", calls.getFirst().id());
-        assertEquals("function", calls.getFirst().type());
-        assertEquals("weather", calls.getFirst().function().name());
-        assertEquals(json.readTree("""
+        assertThat(calls.size()).isEqualTo(2);
+        assertThat(calls.getFirst().id()).isEqualTo("call-1");
+        assertThat(calls.getFirst().type()).isEqualTo("function");
+        assertThat(calls.getFirst().function().name()).isEqualTo("weather");
+        assertThat(json.readTree(calls.getFirst().function().arguments())).isEqualTo(json.readTree("""
                 {"city":"서울","options":{"units":["celsius"]}}
-                """), json.readTree(calls.getFirst().function().arguments()));
-        assertEquals("call-2", calls.get(1).id());
-        assertEquals("time", calls.get(1).function().name());
-        assertEquals("{}", calls.get(1).function().arguments());
-        assertEquals(FinishReason.TOOL_CALLS, response.finishReason());
+                """));
+        assertThat(calls.get(1).id()).isEqualTo("call-2");
+        assertThat(calls.get(1).function().name()).isEqualTo("time");
+        assertThat(calls.get(1).function().arguments()).isEqualTo("{}");
+        assertThat(response.finishReason()).isEqualTo(FinishReason.TOOL_CALLS);
     }
 
     @Test
@@ -43,8 +45,8 @@ class AnthropicResponseMappingTest {
         var response = mapper.toDomain(response("""
                 [{"type":"tool_use","id":"call-1","name":"ping","input":{}}]
                 """, "tool_use"));
-        assertNull(response.message().content());
-        assertEquals(1, response.message().toolCalls().size());
+        assertThat(response.message().content()).isNull();
+        assertThat(response.message().toolCalls().size()).isEqualTo(1);
     }
 
     @Test
@@ -52,20 +54,20 @@ class AnthropicResponseMappingTest {
         var response = mapper.toDomain(response("""
                 [{"type":"text","text":"Hello"},{"type":"text","text":" world"}]
                 """, "end_turn"));
-        assertEquals("Hello world", response.message().content());
-        assertTrue(response.message().toolCalls().isEmpty());
-        assertEquals("msg-1", response.id());
-        assertEquals("test", response.model());
-        assertEquals(FinishReason.STOP, response.finishReason());
-        assertEquals(10, response.usage().promptTokens());
-        assertEquals(5, response.usage().completionTokens());
+        assertThat(response.message().content()).isEqualTo("Hello world");
+        assertThat(response.message().toolCalls().isEmpty()).isTrue();
+        assertThat(response.id()).isEqualTo("msg-1");
+        assertThat(response.model()).isEqualTo("test");
+        assertThat(response.finishReason()).isEqualTo(FinishReason.STOP);
+        assertThat(response.usage().promptTokens()).isEqualTo(10);
+        assertThat(response.usage().completionTokens()).isEqualTo(5);
     }
 
     @Test
     void acceptsEmptyContent() {
         var response = mapper.toDomain(response("[]", "end_turn"));
-        assertNull(response.message().content());
-        assertTrue(response.message().toolCalls().isEmpty());
+        assertThat(response.message().content()).isNull();
+        assertThat(response.message().toolCalls().isEmpty()).isTrue();
     }
 
     @Test
@@ -73,7 +75,7 @@ class AnthropicResponseMappingTest {
         var wire = response("""
                 [{"type":"tool_result","tool_use_id":"call-1","content":"done"}]
                 """, "end_turn");
-        assertThrows(IllegalArgumentException.class, () -> mapper.toDomain(wire));
+        assertThatThrownBy(() -> mapper.toDomain(wire)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private AnthropicResponse response(String content, String stopReason) {

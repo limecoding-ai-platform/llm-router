@@ -81,7 +81,16 @@ ADR(Architecture Decision Record)은 중요한 결정의 배경과 근거를 보
 
 ## ADR 목록
 
-아직 등록된 ADR이 없다. 새 ADR 작성 시 아래 표에 행을 추가하고 이 안내를 제거한다. 가이드·템플릿·가상 예시는 목록에 등록하지 않는다.
+가이드·템플릿·가상 예시는 목록에 등록하지 않는다. 작성·상태 변경 시 아래 목록을 함께 갱신한다.
 
 | 번호 | 제목 | 상태 | 영역 |
 |---|---|---|---|
+| 0001 | [계정 역할과 마스터 인증 경계](0001-account-role-and-master-auth.md) | 대체됨 | 공통 |
+| 0002 | [MASTER 단독 초기 설정과 전체 기능 권한](0002-master-only-initial-setup.md) | 대체됨 | 공통 |
+| 0003 | [초기 설정 코드 없이 MASTER 초기화](0003-master-initialization-without-setup-code.md) | 승인 | 공통 |
+| 0004 | [Argon2id 비밀번호 해싱과 자원 기반 비용 설정](0004-argon2id-password-hashing.md) | 승인 | 공통 |
+| 0005 | [초기 설정 API 접근 조건과 외부 공개 절차](0005-initial-setup-access-and-public-release.md) | 승인 | 공통 |
+| 0007 | [관리 콘솔 UI 구현에 Tailwind CSS와 shadcn/ui 도입](0007-tailwind-and-shadcn-ui.md) | 승인 | 프런트엔드 |
+| 0008 | [초기화 API와 관리 API 오류 계약](0008-setup-api-and-problem-details.md) | 승인 | 공통 |
+| 0009 | [W3C 요청 추적과 응답 상관관계](0009-w3c-request-tracing.md) | 승인 | 백엔드 |
+| 0010 | [콘솔 세션 인증과 MASTER의 ADMIN 생성](0010-console-session-authentication.md) | 승인 | 공통 |

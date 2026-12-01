@@ -1,0 +1,182 @@
+package com.limecoding.llmrouter.account;
+
+import com.limecoding.llmrouter.support.PostgresTestConfiguration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+
+/**
+ * 서비스의 실제 커밋과 롤백을 확인하기 위해 테스트 전체를 트랜잭션으로 감싸지 않는다.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+@Import(PostgresTestConfiguration.class)
+class InitialAccountServiceTest {
+    @Autowired
+    private InitialAccountService service;
+    @Autowired
+    private AccountRepository repository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @BeforeEach
+    @AfterEach
+    void clearAccounts() {
+        repository.deleteAllInBatch();
+    }
+
+    @Test
+    @DisplayName("마스터가 없는 상태에서 초기 설정 여부를 조회하면 미완료로 판단한다")
+    void initialization_check_without_master_returns_false() {
+        // Given: 일반 계정의 존재는 초기 설정 완료를 의미하지 않는다.
+        repository.saveAndFlush(Account.createUser("user@example.com", "user-hash", "사용자"));
+
+        // When
+        boolean initialized = service.isInitialized();
+
+        // Then
+        assertThat(initialized).isFalse();
+    }
+
+    @Test
+    @DisplayName("마스터가 존재하는 상태에서 초기 설정 여부를 조회하면 완료로 판단한다")
+    void initialization_check_with_master_returns_true() {
+        // Given
+        repository.saveAndFlush(Account.createMaster("master-hash"));
+
+        // When
+        boolean initialized = service.isInitialized();
+
+        // Then
+        assertThat(initialized).isTrue();
+    }
+
+    @Test
+    @DisplayName("빈 DB에서 최초 계정을 구성하면 마스터만 입력한 정보로 저장된다")
+    void initial_account_creation_in_empty_database_saves_only_master() {
+        // Given
+        var command = new InitialAccountCommand("Master123!");
+
+        // When
+        service.initialize(command);
+
+        // Then: 서비스 반환 후 새 조회로 커밋된 마스터 한 명을 확인한다.
+        assertAccountsMatch(command);
+        assertThat(service.isInitialized()).isTrue();
+    }
+
+    @Test
+    @DisplayName("초기 계정 구성을 완료한 뒤 다시 요청하면 거부하고 기존 계정 정보를 유지한다")
+    void initialization_after_completion_is_rejected_without_changing_accounts() {
+        // Given
+        var original = new InitialAccountCommand("Original123!");
+        service.initialize(original);
+        List<Long> originalIds = repository.findAll().stream().map(Account::getId).toList();
+        var repeated = new InitialAccountCommand("Replacement123!");
+
+        // When & Then
+        assertThatThrownBy(() -> service.initialize(repeated)).isInstanceOf(AlreadyInitializedException.class);
+        assertAccountsMatch(original);
+        assertThat(repository.findAll()).extracting(Account::getId)
+                .containsExactlyInAnyOrderElementsOf(originalIds);
+    }
+
+    @DisplayName("마스터 비밀번호가 없거나 공백뿐이면 초기 구성을 거부하고 계정을 남기지 않는다")
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "   ", "\t", "\n"})
+    void initialization_with_missing_or_blank_password_leaves_database_empty(String password) {
+        // Given
+        var command = new InitialAccountCommand(password);
+
+        // When & Then
+        assertThatThrownBy(() -> service.initialize(command)).isInstanceOf(PasswordValidationException.class);
+        assertThat(repository.findAll()).isEmpty();
+        assertThat(service.isInitialized()).isFalse();
+    }
+
+    @Test
+    @DisplayName("서로 다른 마스터 정보로 초기 구성을 동시에 요청하면 한 요청만 성공하고 그 요청의 마스터만 저장된다")
+    void concurrent_initialization_commits_only_the_winning_master() throws Exception {
+        // Given
+        var first = new InitialAccountCommand("First123!");
+        var second = new InitialAccountCommand("Second123!");
+
+        // When
+        List<InitializationResult> results = initializeConcurrently(first, second);
+
+        // Then
+        var successes = results.stream().filter(result -> result.failure() == null).toList();
+        assertThat(successes).hasSize(1);
+        assertThat(results.stream().filter(result -> result.failure() != null).toList())
+                .singleElement().satisfies(result ->
+                        assertThat(result.failure()).isInstanceOf(AlreadyInitializedException.class));
+        assertAccountsMatch(successes.getFirst().command());
+    }
+
+    private void assertAccountsMatch(InitialAccountCommand command) {
+        assertThat(repository.findAll()).singleElement().satisfies(master -> assertSoftly(softly -> {
+            softly.assertThat(master.getRole()).isEqualTo(AccountRole.MASTER);
+            softly.assertThat(master.getEmail()).isNull();
+            softly.assertThat(master.getPasswordHash()).isNotEqualTo(command.masterPassword());
+            softly.assertThat(passwordEncoder.matches(command.masterPassword(), master.getPasswordHash()))
+                    .isTrue();
+            softly.assertThat(master.getDisplayName()).isEqualTo("Root");
+            softly.assertThat(master.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        }));
+    }
+
+    private List<InitializationResult> initializeConcurrently(InitialAccountCommand first, InitialAccountCommand second)
+            throws Exception {
+        var ready = new CountDownLatch(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var firstResult = executor.submit(initializationTask(first, ready));
+            var secondResult = executor.submit(initializationTask(second, ready));
+            return List.of(firstResult.get(20, TimeUnit.SECONDS), secondResult.get(20, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+            if (!executor.awaitTermination(15, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("초기 구성 요청이 제한 시간 안에 종료되지 않았습니다.");
+            }
+        }
+    }
+
+    private Callable<InitializationResult> initializationTask(InitialAccountCommand command, CountDownLatch ready) {
+        return () -> {
+            ready.countDown();
+            if (!ready.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("두 초기 구성 요청이 준비되지 않았습니다.");
+            }
+            // 각 스레드의 서비스 호출이 자체 트랜잭션 경계를 소유해야 한다.
+            try {
+                service.initialize(command);
+                return new InitializationResult(command, null);
+            } catch (RuntimeException failure) {
+                return new InitializationResult(command, failure);
+            }
+        };
+    }
+
+    private record InitializationResult(InitialAccountCommand command, RuntimeException failure) {
+    }
+}

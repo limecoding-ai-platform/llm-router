@@ -1,5 +1,8 @@
 package com.limecoding.llmrouter.provider.openai;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
 import com.limecoding.llmrouter.core.model.*;
 import com.limecoding.llmrouter.api.ResponsesController;
 import com.limecoding.llmrouter.core.ProviderRegistry;
@@ -14,7 +17,6 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
-import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -47,21 +49,21 @@ class OpenAiResponsesHttpTest {
                 if (streaming) {
                     List<StreamEvent> events = new ArrayList<>();
                     adapter.stream(request, events::add);
-                    assertTrue(events.stream().anyMatch(e -> e instanceof StreamEvent.TextDelta t && t.text().equals("hello")));
-                    assertInstanceOf(StreamEvent.UsageReported.class, events.getLast());
-                } else assertEquals("hello", adapter.chat(request).message().content());
+                    assertThat(events.stream().anyMatch(e -> e instanceof StreamEvent.TextDelta t && t.text().equals("hello"))).isTrue();
+                    assertThat(events.getLast()).isInstanceOf(StreamEvent.UsageReported.class);
+                } else assertThat(adapter.chat(request).message().content()).isEqualTo("hello");
             }
-            assertEquals(2, requests.size());
+            assertThat(requests.size()).isEqualTo(2);
             for (var request : requests) {
-                assertEquals("POST", request.method());
-                assertEquals("/v1/responses", request.path());
-                assertEquals("Bearer local-test", request.auth());
-                assertTrue(request.contentType().startsWith("application/json"));
+                assertThat(request.method()).isEqualTo("POST");
+                assertThat(request.path()).isEqualTo("/v1/responses");
+                assertThat(request.auth()).isEqualTo("Bearer local-test");
+                assertThat(request.contentType().startsWith("application/json")).isTrue();
                 var body = json.readTree(request.body());
-                assertEquals("test", body.path("model").asText());
-                assertEquals("안녕", body.at("/input/0/content").asText());
-                assertFalse(body.path("store").asBoolean());
-                assertEquals(40, body.path("max_output_tokens").asInt());
+                assertThat(body.path("model").asText()).isEqualTo("test");
+                assertThat(body.at("/input/0/content").asText()).isEqualTo("안녕");
+                assertThat(body.path("store").asBoolean()).isFalse();
+                assertThat(body.path("max_output_tokens").asInt()).isEqualTo(40);
             }
         } finally { server.stop(0); }
     }
@@ -82,13 +84,14 @@ class OpenAiResponsesHttpTest {
             var adapter = adapter(server);
             for (boolean streaming : List.of(false, true)) {
                 var request = new ChatRequest("test", List.of(Message.user("hi")), null, null, null, null, streaming, ApiType.RESPONSES);
-                var error = assertThrows(RestClientResponseException.class, () -> {
+                var error = catchThrowableOfType(RestClientResponseException.class, () -> {
                     if (streaming) adapter.stream(request, e -> {}); else adapter.chat(request);
                 });
-                assertEquals(429, error.getStatusCode().value());
-                assertTrue(error.getResponseBodyAsString().contains("rate limited"));
+                assertThat(error).isNotNull();
+                assertThat(error.getStatusCode().value()).isEqualTo(429);
+                assertThat(error.getResponseBodyAsString().contains("rate limited")).isTrue();
             }
-            assertEquals(List.of("/v1/responses", "/v1/responses"), paths);
+            assertThat(paths).isEqualTo(List.of("/v1/responses", "/v1/responses"));
         } finally { server.stop(0); }
     }
 
@@ -131,7 +134,7 @@ class OpenAiResponsesHttpTest {
                         .andExpect(request().asyncStarted()).andReturn();
                 pending.getAsyncResult(5000);
                 String sse = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-                assertFalse(sse.contains("event:response.failed"), "Turn " + (turn + 1) + " failed: " + sse);
+                assertThat(sse.contains("event:response.failed")).as("%s", "Turn " + (turn + 1) + " failed: " + sse).isFalse();
                 var completed = sse.lines().filter(line -> line.startsWith("data:"))
                         .map(line -> json.readTree(line.substring(5))).filter(event -> "response.completed".equals(event.path("type").asText()))
                         .findFirst().orElseThrow();
@@ -140,10 +143,10 @@ class OpenAiResponsesHttpTest {
                     input.addObject().put("role", "user").put("content", "두 번째 질문");
                 }
             }
-            assertEquals(2, requests.size());
-            assertEquals("assistant", requests.get(1).at("/input/1/role").asText());
-            assertEquals("OK", requests.get(1).at("/input/1/content").asText());
-            assertEquals("두 번째 질문", requests.get(1).at("/input/2/content").asText());
+            assertThat(requests.size()).isEqualTo(2);
+            assertThat(requests.get(1).at("/input/1/role").asText()).isEqualTo("assistant");
+            assertThat(requests.get(1).at("/input/1/content").asText()).isEqualTo("OK");
+            assertThat(requests.get(1).at("/input/2/content").asText()).isEqualTo("두 번째 질문");
         } finally { server.stop(0); }
     }
     private record RecordedRequest(String method, String path, String auth, String contentType, String body) {}

@@ -1,5 +1,7 @@
 package com.limecoding.llmrouter.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.limecoding.llmrouter.core.ProviderAdapter;
 import com.limecoding.llmrouter.core.ProviderRegistry;
 import com.limecoding.llmrouter.core.model.*;
@@ -14,7 +16,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,9 +32,9 @@ class OptionalToolFieldsTest {
         when(adapter.id()).thenReturn("openai");
         when(adapter.chat(any())).thenAnswer(invocation -> {
             ChatRequest request = invocation.getArgument(0);
-            assertTrue(request.tools().isEmpty());
-            assertTrue(request.messages().getFirst().toolCalls().isEmpty());
-            assertTrue(mapper.toWire(request).tools().isEmpty());
+            assertThat(request.tools().isEmpty()).isTrue();
+            assertThat(request.messages().getFirst().toolCalls().isEmpty()).isTrue();
+            assertThat(mapper.toWire(request).tools().isEmpty()).isTrue();
             return new ChatResponse("id", "test", Message.assistant("ok", null, null, null),
                     FinishReason.STOP, new Usage(1, 1));
         });
@@ -75,10 +76,9 @@ class OptionalToolFieldsTest {
                 .andReturn();
         var message = json.readTree(result.getResponse().getContentAsString())
                 .get("choices").get(0).get("message");
-        assertEquals("assistant", message.get("role").asText());
-        assertTrue(message.get("content").isNull());
-        assertEquals(json.readTree(json.writeValueAsString(upstream.choices().getFirst().message().toolCalls())),
-                message.get("tool_calls"));
+        assertThat(message.get("role").asText()).isEqualTo("assistant");
+        assertThat(message.get("content").isNull()).isTrue();
+        assertThat(message.get("tool_calls")).isEqualTo(json.readTree(json.writeValueAsString(upstream.choices().getFirst().message().toolCalls())));
     }
 
     @Test
@@ -100,7 +100,7 @@ class OptionalToolFieldsTest {
                     "message":{"role":"assistant","content":"ok"%s},"finish_reason":"stop"}],
                     "usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}
                     """.formatted(fields), OpenAiResponse.class);
-            assertTrue(mapper.toDomain(response).message().toolCalls().isEmpty());
+            assertThat(mapper.toDomain(response).message().toolCalls().isEmpty()).isTrue();
         }
     }
 
@@ -109,8 +109,8 @@ class OptionalToolFieldsTest {
         var request = new ChatRequest("test", List.of(Message.user("hello")), null, null, null, null);
         for (var wire : List.of(mapper.toWire(request), mapper.toWire(request, true))) {
             var tree = json.readTree(json.writeValueAsString(wire));
-            assertFalse(tree.has("tools"));
-            assertFalse(tree.get("messages").get(0).has("tool_calls"));
+            assertThat(tree.has("tools")).isFalse();
+            assertThat(tree.get("messages").get(0).has("tool_calls")).isFalse();
         }
     }
 
@@ -123,6 +123,6 @@ class OptionalToolFieldsTest {
                 """, OpenAiResponse.class);
         var message = mapper.toDomain(response).message();
         var wire = mapper.toWire(new ChatRequest("test", List.of(message), null, null, null, null));
-        assertEquals(response.choices().getFirst().message().toolCalls(), wire.messages().getFirst().toolCalls());
+        assertThat(wire.messages().getFirst().toolCalls()).isEqualTo(response.choices().getFirst().message().toolCalls());
     }
 }

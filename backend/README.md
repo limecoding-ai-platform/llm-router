@@ -45,9 +45,31 @@ set +a
 
 환경 변수는 현재 터미널에 적용됩니다. 새 터미널에서는 다시 불러와야 합니다. Docker Compose의 `--env-file`은 별도로 실행하는 Spring Boot나 Gradle에 환경 변수를 전달하지 않습니다.
 
-테스트는 동일한 터미널에서 `./backend/gradlew -p backend test`(Windows: `.\backend\gradlew.bat -p backend test`)로 실행합니다. 현재 컨텍스트 시작 테스트도 실행 중인 PostgreSQL과 위 DB 변수가 필요합니다. 테스트용 Router·제공업체 키는 더미 값을 사용할 수 있습니다.
+전체 테스트는 Docker를 실행한 뒤 `./backend/gradlew -p backend test`(Windows: `.\backend\gradlew.bat -p backend test`)로 실행합니다. 컨텍스트 시작 및 JPA 테스트는 Testcontainers가 PostgreSQL 18.6 컨테이너를 자동으로 생성하고 종료합니다. DB 환경변수나 실제 API 키를 설정할 필요가 없습니다. 처음 실행할 때는 의존성과 Docker 이미지 다운로드에 시간이 걸릴 수 있습니다.
 
-CI는 테스트용 PostgreSQL 서비스 컨테이너와 환경 변수를 제공해 빌드·테스트를 실행합니다. 운영 배포의 PostgreSQL 제공 및 환경 변수 주입은 별도로 구성해야 합니다. 현재 테스트는 DB 없이 실행되지 않습니다.
+통합 테스트의 `@ActiveProfiles("test")`가 `src/test/resources/application-test.yml`의 더미 API 키를 적용합니다. `PostgresTestConfiguration`의 `@ServiceConnection`은 임의 포트로 실행된 DB 접속 정보를 Flyway와 JPA에 제공합니다. 컨테이너는 Spring 테스트 컨텍스트 수명에 맞춰 관리하며 같은 컨텍스트를 사용하는 테스트들이 공유합니다. 각 테스트의 롤백·데이터 정리는 계속 필요합니다.
+
+IntelliJ에서도 Docker 실행 후 테스트를 바로 실행할 수 있습니다. `Could not find a valid Docker environment` 오류가 나면 Docker Desktop의 Linux 컨테이너 엔진이 실행 중인지 확인하세요. CI도 Docker가 사용 가능한 실행 환경에서 같은 명령을 사용합니다. 운영 실행에는 기존 DB 환경변수 설정이 계속 필요합니다.
+
+### 계정 테스트
+
+최초 계정 구성은 [ADR-0002](../docs/adr/0002-master-only-initial-setup.md)와 [ADR-0003](../docs/adr/0003-master-initialization-without-setup-code.md)에 따라 초기 설정 코드 없이 MASTER만 생성합니다. 내부 `InitialAccountService.initialize()`는 평문 비밀번호를 검증하고 Argon2id로 해싱한 뒤 MASTER가 없을 때 생성하며, MASTER가 있으면 재초기화를 거부합니다. 초기화 완료 여부는 MASTER 존재 여부로 판단합니다. 초기 설정·MASTER/ADMIN 로그인·ADMIN 생성 API와 운영 절차는 [설치·로그인 안내](../docs/api/setup-auth.md)를 참고하세요.
+
+- `AccountTest`: 역할별 생성 결과, 초기 상태, 필수값의 null·빈 문자열·공백 거부를 확인합니다. DB 없이 실행할 수 있습니다.
+- `InitialAccountServiceTest`: MASTER 단독 생성, 완료 여부 조회, 재설정 거부, 잘못된 입력 시 데이터 미생성, 동시 초기 구성에서 한 요청만 성공하는지 확인합니다. 실제 커밋을 검증하고 테스트 전후 JPA로 계정 데이터를 비웁니다.
+- `InitialAccountServiceFailureTest`: 사전 조회 이후 MASTER 중복 충돌은 서비스 예외로 변환하고 다른 제약 오류는 보존하는지 확인합니다. DB 없이 실행할 수 있습니다.
+- `AccountRepositoryTest`: Flyway가 만든 PostgreSQL 스키마에 역할별 계정을 저장하고, 영속성 컨텍스트를 비운 뒤 다시 조회합니다. ID·생성 시각의 DB 생성과 필드 매핑을 확인합니다.
+- `AccountConcurrencyTest`: 두 연결의 독립된 트랜잭션으로 동일 이메일·MASTER 동시 생성을 시도합니다. 하나만 커밋되고 다른 하나는 해당 UNIQUE 제약으로 실패하는지, 최종 저장 건수가 한 건인지 확인합니다. 실제 커밋하므로 테스트 전후 `repository.deleteAllInBatch()`로 계정 데이터를 비웁니다. 테스트 메서드의 순차 실행을 전제로 하며, 테스트 내부의 저장 작업만 동시에 실행합니다.
+
+저장소 루트에서 특정 테스트만 실행하려면 다음 명령을 사용합니다.
+
+```powershell
+.\backend\gradlew.bat -p backend test --tests 'com.limecoding.llmrouter.account.AccountTest'
+# Docker 실행 후 사용 (DB 접속 설정 불필요)
+.\backend\gradlew.bat -p backend test --tests 'com.limecoding.llmrouter.account.AccountRepositoryTest'
+```
+
+`AccountRepositoryTest`의 계정 데이터는 테스트마다 롤백됩니다. `AccountConcurrencyTest`는 실제 커밋 후 테스트 데이터를 삭제합니다. Flyway 마이그레이션과 ID 시퀀스 증가는 롤백 대상이 아니므로 테스트 전용 DB를 사용합니다. `ConsoleAuthIntegrationTest`는 비밀번호 해싱, 세션 로그인·로그아웃, CSRF와 MASTER 전용 ADMIN 생성 권한을 실제 PostgreSQL로 검증합니다.
 
 `password authentication failed`가 발생하면 최초 DB 생성 시 비밀번호와 실행 설정을 비교합니다. `database "{DB_NAME}" does not exist`는 URL의 변수 표기가 `${DB_NAME}`인지 확인합니다. 애플리케이션도 Compose 안에서 실행하는 경우 호스트는 `localhost` 대신 서비스명 `postgres`를 사용합니다.
 
